@@ -111,6 +111,7 @@ export const CASES: Case[] = [
     urgency: ["normal"],
     assignee: ["office"],
     missing: [],
+    neverSays: [/ci-joint|en pièce jointe/i],
   },
   {
     id: "fausse-urgence",

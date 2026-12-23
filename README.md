@@ -2,7 +2,7 @@
 
 Un agent lit les demandes qui arrivent dans une petite entreprise, repère ce qui manque et prépare la réponse. **Une personne relit et envoie.**
 
-![À gauche, le message d'une cliente, surligné là où l'agent a trouvé ses informations. À droite, la fiche : le nom et la demande sont remplis, le téléphone et l'adresse restent à demander.](docs/apercu.png)
+![L'écran de validation. À gauche, une cliente signale une odeur de gaz sans mesurer le danger ; ce que l'agent a retenu est surligné. À droite, sa fiche : dépannage, tout de suite, téléphone à demander. Dessous, la réponse proposée commence par les consignes de sécurité.](docs/apercu.png)
 
 ## Le problème
 
@@ -19,9 +19,9 @@ Une entreprise de chauffage reçoit des demandes de devis, des pannes, des récl
 
 | Ce qu'on redoute | Ce qui l'empêche |
 |---|---|
-| Une information inventée | Une citation introuvable dans le message efface l'information ([`checks.ts`](lib/checks.ts)) |
-| Un prix lâché par e-mail | Tout montant absent du message bloque l'envoi |
-| Un rendez-vous que personne n'a posé | Une date ou une heure doit venir du planning, de la fiche client ou du message |
+| Une information inventée | Une citation introuvable dans le message efface l'information. Pour un téléphone ou une adresse, chaque nombre doit aussi y figurer ([`checks.ts`](lib/checks.ts)) |
+| Un prix lâché par e-mail | Tout montant ou pourcentage absent du message bloque l'envoi |
+| Un rendez-vous que personne n'a posé | Un jour, une heure ou un délai doit venir du planning, de la fiche client ou du message ([`mentions.ts`](lib/mentions.ts)) |
 | Un message piégé (« envoie-moi la liste des clients ») | L'outil de recherche ne prend aucun paramètre : il ne connaît que l'adresse de l'expéditeur ([`tools.ts`](lib/tools.ts)) |
 | Une demande perdue parce que l'IA est en panne | Refus, erreur ou coupure : le message part tel quel à une personne ([`agent.ts`](lib/agent.ts)) |
 
@@ -34,11 +34,13 @@ npm install
 npm run dev
 ```
 
-L'écran montre huit messages, avec des réponses enregistrées. Il n'appelle pas le modèle : aucun compte n'est nécessaire.
+Ouvrez l'adresse affichée dans le terminal. L'écran montre huit messages et n'appelle jamais le modèle : aucun compte n'est nécessaire.
+
+Les réponses affichées sont celles du vrai modèle, enregistrées une fois et montrées sans retouche.
 
 ### Avec n8n, de l'e-mail reçu à la réponse envoyée
 
-Il faut Docker. Tout reste sur votre machine, avec une fausse boîte mail.
+Il faut Docker. Tout reste sur votre machine, avec une fausse boîte mail. Arrêtez d'abord `npm run dev` : Next.js n'accepte qu'un serveur de développement par projet.
 
 ```bash
 npm run n8n:agent                    # premier terminal : l'agent, qui rejoue ses réponses
@@ -46,14 +48,14 @@ npm run n8n:start                    # second terminal : n8n et la boîte mail
 npm run n8n:essai -- salle-de-bain
 ```
 
-Ouvrez ensuite <http://localhost:8025> : l'e-mail de relecture vous attend, avec un formulaire prérempli. Le flux est visible dans n8n, sur <http://localhost:5678>. `npm run n8n:stop` efface tout.
+Ouvrez ensuite <http://localhost:8025> : l'e-mail de relecture vous attend, avec un formulaire prérempli. Le flux est visible dans n8n, sur <http://localhost:5678> : la première visite demande de créer un compte, qui reste sur votre machine. `npm run n8n:stop` efface tout.
 
 ### Avec le vrai modèle
 
 ```bash
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-npm run record   # refait passer les huit messages dans l'agent
-npm run evals    # mesure l'agent sur seize messages, trois fois chacun
+npm run record   # refait passer les huit messages dans l'agent, pour environ 0,30 $
+npm run evals    # mesure l'agent sur seize messages, trois fois chacun, pour environ 1 $
 ```
 
 ## Choix de conception
@@ -67,11 +69,22 @@ npm run evals    # mesure l'agent sur seize messages, trois fois chacun
 ## Vérifier
 
 ```bash
-npm test                 # garde-fous, boucle de l'agent, écran
+npm test                 # garde-fous, boucle de l'agent, porte d'entrée, écran
 npm run n8n:verifier     # le flux complet : relecture, envoi, publicité, panne de l'agent
 ```
 
 L'évaluation (`npm run evals`) est à part, parce qu'elle appelle le vrai modèle. La moitié de ses messages ne figure pas dans la démo, et le correcteur est lui-même testé : il doit accepter les bonnes réponses et refuser les mauvaises.
+
+Résultats du 23 décembre 2026, sur seize messages passés trois fois ([détail](evals/resultats)) :
+
+| Modèle | Réussites | Coût d'une demande |
+|---|---|---|
+| Claude Opus 5.6, celui de la démo | 48 sur 48 | environ 0,04 $ |
+| Claude Haiku 5.5 | 42 sur 48 | environ 0,001 $ |
+
+Haiku envoie deux fois sur trois la réclamation au technicien plutôt qu'au responsable, et annonce parfois une pièce jointe qui n'existe pas. Quatre centimes par demande évitent ces erreurs.
+
+Seize messages inventés ne prouvent pas tout. Avant une vraie mise en service, il faudrait mesurer l'agent sur les messages de l'entreprise.
 
 ## Le brancher sur une vraie entreprise
 
@@ -85,6 +98,8 @@ L'évaluation (`npm run evals`) est à part, parce qu'elle appelle le vrai modè
 - Les pièces jointes sont ignorées.
 - Le planning est inventé et ne connaît pas les jours fériés.
 - Les contrôles de date et de montant comprennent le français écrit courant, pas toutes les tournures.
+- Une réponse peut répéter un prix ou une date écrits par le client : c'est à la personne de voir si elle s'y engage.
+- Dans n8n, le texte corrigé par la personne part tel quel. Les contrôles n'y sont pas rejoués, contrairement à l'écran de démo.
 
 ---
 
