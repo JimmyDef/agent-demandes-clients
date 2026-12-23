@@ -213,6 +213,17 @@ describe("les outils", () => {
     expect(slots("repair", "2027-01-11T19:00:00+01:00")[0]).toBe("mardi 12 janvier, de 10 h à 12 h");
   });
 
+  it.each([
+    ["Noël", "2026-12-24T19:00:00+01:00", "lundi 28 décembre"],
+    ["le jour de l’an", "2026-12-31T19:00:00+01:00", "lundi 4 janvier"],
+    ["le lundi de Pâques", "2027-03-26T19:00:00+01:00", "mardi 30 mars"],
+    ["l’Ascension", "2027-05-05T19:00:00+02:00", "vendredi 7 mai"],
+    ["le lundi de Pentecôte", "2027-05-14T19:00:00+02:00", "mardi 18 mai"],
+    ["le 14 juillet", "2027-07-13T19:00:00+02:00", "jeudi 15 juillet"],
+  ])("ne propose pas de passage pour %s", (_name, receivedAt, next) => {
+    expect(slots("repair", receivedAt)[0]).toBe(`${next}, de 10 h à 12 h`);
+  });
+
   it("propose tous les créneaux du lundi à un message reçu le week-end", () => {
     expect(slots("repair", "2027-01-16T17:00:00+01:00").slice(0, 2)).toEqual([
       "lundi 18 janvier, de 10 h à 12 h",

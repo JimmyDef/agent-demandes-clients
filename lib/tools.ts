@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
 import { CUSTOMERS, SERVED_AREAS, type Customer } from "./company";
+import { isHoliday } from "./holidays";
 
 /**
  * Les outils de l'agent. Ils lisent, ils n'écrivent rien : aucun n'envoie d'e-mail,
@@ -65,7 +66,7 @@ function openSlots(reason: keyof typeof SLOT_RULES, receivedAt: string): string[
   // À midi, on est le même jour à Paris et sur le serveur.
   const date = new Date(`${today}T12:00:00Z`);
   for (let workday = 0; workday < firstDay + days; date.setUTCDate(date.getUTCDate() + 1)) {
-    if ([0, 6].includes(date.getUTCDay())) continue;
+    if ([0, 6].includes(date.getUTCDay()) || isHoliday(date)) continue;
     const isToday = date.toISOString().startsWith(today);
     for (const [from, to] of workday >= firstDay ? hours : [])
       if (!isToday || from > parseInt(now)) slots.push(`${DAY.format(date)}, de ${from} h à ${to} h`);
