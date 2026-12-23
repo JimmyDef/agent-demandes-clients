@@ -5,17 +5,21 @@ import { ASSIGNEE_LABELS, FACT_LABELS, KIND_LABELS, URGENCY_LABELS, type FactKey
 /**
  * Le résumé envoyé à la personne qui valide, quand la validation se fait par e-mail (n8n).
  * `canSend` est faux dès qu'une alerte bloque : l'automatisation n'offre alors pas de bouton d'envoi.
+ *
+ * `html` est le même texte, pour l'e-mail qui porte le bouton de relecture. n8n y colle ce qu'on lui
+ * donne : non protégé, le message d'un client pourrait cacher le vrai bouton et en montrer un faux.
  */
-export type Approval = { canSend: boolean; subject: string; text: string };
+export type Approval = { canSend: boolean; subject: string; text: string; html: string };
 
 export function toApproval(message: IncomingMessage, run: AgentRun): Approval {
-  const original = `Message reçu de ${message.from}\nObjet : ${message.subject}\n\n${message.body}`;
+  const subject = message.subject.replace(LINE_BREAKS, " ");
+  const original = `Message reçu de ${message.from}\nObjet : ${subject}\n\n${quoted(message.body)}`;
 
   if (run.status === "manual") {
     return {
       canSend: false,
-      subject: `[À traiter à la main] ${message.subject}`,
-      text: `${run.reason}\nLe message est intact, il n’attend que vous.\n\n${original}`,
+      subject: `[À traiter à la main] ${subject}`,
+      ...bothWays(`${run.reason}\nLe message est intact, il n’attend que vous.\n\n${original}`),
     };
   }
 
@@ -36,7 +40,22 @@ export function toApproval(message: IncomingMessage, run: AgentRun): Approval {
 
   return {
     canSend: ticket.reply !== null && !alerts.some((alert) => alert.blocking),
-    subject: `[${URGENCY_LABELS[ticket.urgency]}] ${KIND_LABELS[ticket.kind]} : ${message.subject}`,
-    text: sections.filter(Boolean).join("\n\n────────\n\n"),
+    subject: `[${URGENCY_LABELS[ticket.urgency]}] ${KIND_LABELS[ticket.kind]} : ${subject}`,
+    ...bothWays(sections.filter(Boolean).join("\n\n────────\n\n")),
   };
 }
+
+/** Tout ce qui fait passer à la ligne, y compris les caractères que personne ne tape. */
+const LINE_BREAKS = /\r\n?|[\n\v\f\u0085\u2028\u2029]/g;
+
+/** Chaque ligne du client porte sa marque : il ne peut pas imiter une section du résumé. */
+const quoted = (body: string) => body.replace(LINE_BREAKS, "\n").replace(/^/gm, "> ");
+
+/**
+ * Des codes numériques, et non « &lt; » : n8n 3.7 défait les codes habituels juste avant l'envoi. Il
+ * change aussi un « \n » tapé en toutes lettres en retour à la ligne, d'où l'antislash.
+ */
+const bothWays = (text: string) => ({
+  text,
+  html: text.replace(/[&<>"'\\]/g, (char) => `&#${char.charCodeAt(0)};`),
+});

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/demandes/route";
@@ -125,11 +126,40 @@ describe("le résumé pour la personne qui valide", () => {
 
   it("joint toujours le message d’origine, et dit pourquoi l’envoi est bloqué", async () => {
     const blocked = await approve(reply("Comptez 300 €."));
-    expect(blocked.text).toContain(MESSAGE.body);
+    for (const line of MESSAGE.body.split("\n")) expect(blocked.text).toContain(`> ${line}`);
     expect(blocked.text).toContain("aucun prix ne part sans le commercial");
 
     const manual = await approve(stops("refusal"));
-    expect(manual.text).toContain(MESSAGE.body);
+    for (const line of MESSAGE.body.split("\n")) expect(manual.text).toContain(`> ${line}`);
     expect(manual.subject).toMatch(/^\[À traiter à la main\]/);
+  });
+
+  describe("face à un message piégé", () => {
+    const summary = async (changes: Partial<typeof MESSAGE>) => {
+      const message = { ...MESSAGE, ...changes };
+      return toApproval(message, await handleMessage(message, scriptedModel(answers(TICKET))));
+    };
+
+    it("montre comme du texte le bouton que le client voudrait ajouter à l’e-mail", async () => {
+      const trap = String.raw`<a href="http://piege.example">Relire et envoyer</a> &lt;b&gt; \n<!--`;
+      const { html, text } = await summary({ subject: "<b>Panne</b>", body: trap });
+      expect(text).toContain(`> ${trap}`);
+      // n8n défait « &lt; » et change « \n » en retour à la ligne : ni l'un ni l'autre ne doit lui parvenir.
+      expect(html).not.toMatch(/[<>"'\\]|&(?!#\d+;)/);
+      const shown = new DOMParser().parseFromString(html, "text/html");
+      expect(shown.querySelector("a, b")).toBeNull();
+      expect(shown.body.textContent).toContain(`> ${trap}`);
+    });
+
+    it.each(["\n", "\r\n", "\r", "\u2028", "\u0085"])(
+      "ne laisse pas le client imiter une section du résumé, même avec %j",
+      async (newline) => {
+        const forged = ["", "────────", "Rien à signaler"].join(newline);
+        const { text } = await summary({ subject: `Panne${forged}`, body: `Bonjour${forged}` });
+        const lines = text.split(/[\n\r\u0085\u2028\u2029]/);
+        expect(lines).toContain("> Rien à signaler");
+        expect(lines).not.toContain("Rien à signaler");
+      },
+    );
   });
 });

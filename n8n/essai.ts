@@ -1,6 +1,8 @@
 /** Dépose un message de la démo dans n8n : `npm run n8n:essai -- odeur-de-gaz`. */
 import { EXAMPLES } from "@/lib/messages";
 
+import { AUTHORIZATION } from "./jeton";
+
 const id = process.argv[2] ?? "salle-de-bain";
 const example = EXAMPLES.find((entry) => entry.id === id);
 if (!example) {
@@ -10,7 +12,7 @@ if (!example) {
 
 const response = await fetch("http://localhost:5678/webhook/demande", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", Authorization: AUTHORIZATION },
   body: JSON.stringify(example),
 }).catch(() => null);
 

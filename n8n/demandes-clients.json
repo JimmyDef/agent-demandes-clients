@@ -130,7 +130,16 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "demande",
-        "options": {}
+        "authentication": "headerAuth",
+        "options": {
+          "allowedOrigins": "http://localhost:5678"
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "essaiJeton000001",
+          "name": "Jeton de l’agent"
+        }
       },
       "webhookId": "demande"
     },
@@ -290,7 +299,7 @@
         "fromEmail": "Vaudrelin Chauffage <accueil@vaudrelin.example.com>",
         "toEmail": "accueil@vaudrelin.example.com",
         "subject": "={{ $json.approval.subject }}",
-        "message": "={{ $json.approval.text }}",
+        "message": "={{ $json.approval.html }}",
         "responseType": "customForm",
         "defineForm": "fields",
         "formFields": {

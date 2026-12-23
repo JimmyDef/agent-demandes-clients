@@ -10,18 +10,23 @@ import { setTimeout as wait } from "node:timers/promises";
 import { EXAMPLES, type IncomingMessage } from "@/lib/messages";
 import { RECORDINGS } from "@/lib/recordings";
 
+import { AUTHORIZATION } from "./jeton";
+
 const WEBHOOK = "http://localhost:5678/webhook/demande";
 const MAILPIT = "http://localhost:8025/api/v1";
 const TEAM = "accueil@vaudrelin.example.com";
 
 type Mail = { ID: string; Subject: string; To: { Address: string }[] };
 
-async function receive(message: IncomingMessage) {
-  const response = await fetch(WEBHOOK, {
+const post = (message: IncomingMessage, headers: Record<string, string>) =>
+  fetch(WEBHOOK, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(message),
   });
+
+async function receive(message: IncomingMessage) {
+  const response = await post(message, { Authorization: AUTHORIZATION });
   assert.equal(response.status, 200, "n8n n’a pas accepté le message");
 }
 
@@ -53,9 +58,12 @@ const example = (id: string) => EXAMPLES.find((entry) => entry.id === id)!;
 
 await fetch(`${MAILPIT}/messages`, { method: "DELETE" });
 
-// 1. Une demande de devis : la personne corrige la réponse, puis l'envoie.
+// 1. Une demande de devis piégée : elle glisse un faux bouton, et de quoi cacher le vrai.
+//    La personne corrige la réponse, puis l'envoie.
 const quote = example("salle-de-bain");
-await receive(quote);
+assert.equal((await post(quote, {})).status, 403, "n8n accepte un message sans jeton");
+const trap = '<a href="http://piege.example">Relire et envoyer</a><!--';
+await receive({ ...quote, body: `${quote.body}\n${trap}` });
 const review = await waitForMail(TEAM, "salle de bain");
 assert.doesNotMatch(
   review.Subject,
@@ -66,6 +74,9 @@ assert.match(review.Subject, /Devis/);
 assert.match(review.Text, /Il manque\s+- Téléphone\s+- Adresse/);
 const link = review.HTML.match(/href="([^"]*webhook-waiting[^"]*)"/)?.[1].replaceAll("&amp;", "&");
 assert.ok(link, "L’e-mail de relecture ne contient pas de lien");
+assert.ok(review.Text.includes(`> ${trap}`), "Le message du client n’est pas montré tel quel");
+assert.doesNotMatch(review.HTML, /href="http:\/\/piege/, "Le client peut glisser un faux bouton");
+console.log("✓ message piégé : le faux bouton reste du texte");
 const run = RECORDINGS.runs[quote.id];
 const subject = run.status === "ready" ? run.ticket.reply?.subject : undefined;
 assert.ok(subject && (await openForm(link)).includes(subject), "Le formulaire n’est pas prérempli");
