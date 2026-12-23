@@ -51,6 +51,20 @@ La page `/essai` confie un message inventé au vrai agent. Chaque essai coûte e
 | `ANTHROPIC_API_KEY` | L'accès au modèle |
 | `AGENT_DAILY_LIMIT` | Le nombre de messages traités par jour, vingt par défaut |
 
+#### Code d'accès oublié
+
+Personne ne peut le réafficher, mais il se remplace. Depuis le dossier du projet :
+
+```bash
+npm run demo:code
+```
+
+1. Si Vercel demande de se connecter, lancer d'abord `npx vercel login`.
+2. Quand la commande demande une valeur, taper le nouveau code : au moins 12 caractères, sans accent.
+3. Attendre qu'elle remette le site en ligne, puis essayer le code sur [la page d'essai](https://agent-demandes-clients.vercel.app/essai).
+
+L'ancien code ne marche plus. C'est aussi la façon de retirer l'accès à quelqu'un à qui on l'a donné.
+
 ### Avec n8n, de l'e-mail reçu à la réponse envoyée
 
 Il faut Docker. Tout reste sur votre machine, avec une fausse boîte mail. Arrêtez d'abord `npm run dev` : Next.js n'accepte qu'un serveur de développement par projet.
