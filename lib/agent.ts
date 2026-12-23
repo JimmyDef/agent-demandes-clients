@@ -19,7 +19,10 @@ export const DEFAULT_MODEL = "claude-opus-5-6";
 /** Trois outils au plus sont utiles ; au-delà de six tours, l'agent tourne en rond. */
 const MAX_TURNS = 6;
 
-/** Une fiche et sa réponse tiennent dans 1 500 jetons. Bien au-delà, un message cherche à faire écrire l'IA. */
+/**
+ * Ce que l'agent peut écrire pour une demande, tous ses tours réunis. Une demande ordinaire en prend
+ * moins de 1 500. Bien au-delà, un message cherche à faire écrire l'IA, et chaque jeton se paie.
+ */
 const MAX_TOKENS = 4_000;
 
 export type Step = { tool: string; label: string; isError: boolean };
@@ -76,12 +79,12 @@ export async function handleMessage(
   // L'historique ne fait que grandir : modifier un tour passé invaliderait la réflexion du modèle.
   const messages: Params["messages"] = [{ role: "user", content: toUserContent(message) }];
 
-  while (usage.turns < MAX_TURNS) {
+  while (usage.turns < MAX_TURNS && usage.outputTokens < MAX_TOKENS) {
     let response: Response;
     try {
       response = await send({
         model,
-        max_tokens: MAX_TOKENS,
+        max_tokens: MAX_TOKENS - usage.outputTokens,
         system: SYSTEM_PROMPT,
         tools: TOOL_DEFINITIONS,
         messages,
@@ -149,7 +152,9 @@ export async function handleMessage(
     return manual(STOP_REASONS[response.stop_reason ?? ""] ?? "L’agent s’est arrêté en route.");
   }
 
-  return manual("L’agent n’a pas conclu en six étapes.");
+  return manual(
+    usage.turns < MAX_TURNS ? STOP_REASONS.max_tokens : "L’agent n’a pas conclu en six étapes.",
+  );
 }
 
 const STOP_REASONS: Record<string, string> = {

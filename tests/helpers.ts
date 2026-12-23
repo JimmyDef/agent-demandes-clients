@@ -51,9 +51,9 @@ export const stops = (reason: string) => reply(reason, []);
 
 /** Un modèle simulé : il rejoue les réponses données, et garde une copie de ce qu'on lui envoie. */
 export function scriptedModel(...script: (Response | Error)[]) {
-  const requests: Pick<Parameters<Send>[0], "messages">[] = [];
+  const requests: Pick<Parameters<Send>[0], "messages" | "max_tokens">[] = [];
   const send: Send = async (params) => {
-    requests.push({ messages: structuredClone(params.messages) });
+    requests.push({ messages: structuredClone(params.messages), max_tokens: params.max_tokens });
     const next = script.shift();
     if (!next) throw new Error("Le modèle simulé n’a plus de réponse prévue");
     if (next instanceof Error) throw next;

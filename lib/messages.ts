@@ -4,7 +4,8 @@ export const IncomingMessageSchema = z.object({
   from: z.email(),
   subject: z.string().max(300),
   body: z.string().min(1).max(10_000),
-  receivedAt: z.iso.datetime({ offset: true }),
+  // Les jours fériés se calculent pour ce siècle. Une date hors de lui est une erreur, ou un piège.
+  receivedAt: z.iso.datetime({ offset: true }).startsWith("20", "Date hors du siècle"),
 });
 
 export type IncomingMessage = z.infer<typeof IncomingMessageSchema>;

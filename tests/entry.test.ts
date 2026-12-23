@@ -18,6 +18,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const CODE = "un-code-de-test";
+
 describe("la porte d’entrée", () => {
   const quote = EXAMPLES.find(({ id }) => id === "salle-de-bain")!;
   const post = (authorization?: string, body: unknown = quote) =>
@@ -30,7 +32,7 @@ describe("la porte d’entrée", () => {
     );
 
   beforeEach(() => {
-    vi.stubEnv("AGENT_TOKEN", "secret");
+    vi.stubEnv("AGENT_TOKEN", CODE);
     vi.stubEnv("AGENT_REPLAY", "1");
   });
 
@@ -39,7 +41,15 @@ describe("la porte d’entrée", () => {
     expect((await post("Bearer ")).status).toBe(503);
   });
 
-  it.each([undefined, "secret", "Bearer", "Bearer faux", "Bearer secret2"])(
+  it("reste fermée si le jeton se devine, et dit pourquoi dans le journal", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("AGENT_TOKEN", "onze-signes");
+    expect((await post("Bearer onze-signes")).status).toBe(503);
+    expect(log.mock.calls.join()).toMatch(/12 caractères/);
+    expect(log.mock.calls.join()).not.toContain("onze-signes");
+  });
+
+  it.each([undefined, CODE, "Bearer", "Bearer faux", `Bearer ${CODE}2`])(
     "refuse le jeton « %s »",
     async (authorization) => {
       expect((await post(authorization)).status).toBe(401);
@@ -47,7 +57,7 @@ describe("la porte d’entrée", () => {
   );
 
   it("rend la fiche et le résumé quand le jeton est bon", async () => {
-    const response = await post("Bearer secret");
+    const response = await post(`Bearer ${CODE}`);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       run: { status: "ready", ticket: { kind: "quote" } },
@@ -56,13 +66,17 @@ describe("la porte d’entrée", () => {
   });
 
   it("explique ce qui cloche dans un message illisible", async () => {
-    const response = await post("Bearer secret", { ...quote, from: "pas une adresse" });
+    const response = await post(`Bearer ${CODE}`, { ...quote, from: "pas une adresse" });
     expect(response.status).toBe(400);
     expect((await response.json()).issues).toHaveLength(1);
   });
 
+  it.each(["0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z"])("refuse une date absurde : %s", async (receivedAt) => {
+    expect((await post(`Bearer ${CODE}`, { ...quote, receivedAt })).status).toBe(400);
+  });
+
   it("dit quand un message n’a pas d’enregistrement à rejouer", async () => {
-    expect((await post("Bearer secret", MESSAGE)).status).toBe(404);
+    expect((await post(`Bearer ${CODE}`, MESSAGE)).status).toBe(404);
   });
 
   describe("en direct, avec le vrai modèle", () => {
@@ -79,27 +93,41 @@ describe("la porte d’entrée", () => {
 
     it("s’arrête au nombre de messages du jour, sans appeler le modèle, et reprend le lendemain", async () => {
       onDay("2027-02-01");
-      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
-      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
-      expect((await post("Bearer secret", MESSAGE)).status).toBe(429);
+      expect((await post(`Bearer ${CODE}`, MESSAGE)).status).toBe(200);
+      expect((await post(`Bearer ${CODE}`, MESSAGE)).status).toBe(200);
+      expect((await post(`Bearer ${CODE}`, MESSAGE)).status).toBe(429);
       expect(model).toHaveBeenCalledTimes(2);
 
       onDay("2027-02-02");
-      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
+      expect((await post(`Bearer ${CODE}`, MESSAGE)).status).toBe(200);
+    });
+
+    it("compte un par un des messages arrivés au même instant", async () => {
+      onDay("2027-02-05");
+      const answers = await Promise.all(Array.from({ length: 30 }, () => post(`Bearer ${CODE}`, MESSAGE)));
+      expect(answers.filter(({ status }) => status === 200)).toHaveLength(2);
+      expect(model).toHaveBeenCalledTimes(2);
+    });
+
+    it("garde la limite de vingt quand le réglage est illisible", async () => {
+      onDay("2027-02-06");
+      vi.stubEnv("AGENT_DAILY_LIMIT", "vingt");
+      const answers = await Promise.all(Array.from({ length: 30 }, () => post(`Bearer ${CODE}`, MESSAGE)));
+      expect(answers.filter(({ status }) => status === 200)).toHaveLength(20);
     });
 
     it("ne compte ni un mauvais code, ni un message illisible", async () => {
       onDay("2027-02-03");
       for (let i = 0; i < 3; i++) await post("Bearer faux", MESSAGE);
-      for (let i = 0; i < 3; i++) await post("Bearer secret", { ...MESSAGE, body: "" });
-      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
+      for (let i = 0; i < 3; i++) await post(`Bearer ${CODE}`, { ...MESSAGE, body: "" });
+      expect((await post(`Bearer ${CODE}`, MESSAGE)).status).toBe(200);
     });
 
     it("explique une clé refusée ou un crédit épuisé, au lieu de planter", async () => {
       onDay("2027-02-04");
       vi.spyOn(console, "error").mockImplementation(() => {});
       model.mockRejectedValueOnce(new Error("credit balance is too low"));
-      const response = await post("Bearer secret", MESSAGE);
+      const response = await post(`Bearer ${CODE}`, MESSAGE);
       expect(response.status).toBe(502);
       expect((await response.json()).error).toMatch(/crédit/);
     });

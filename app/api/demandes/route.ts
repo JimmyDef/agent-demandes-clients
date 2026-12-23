@@ -6,17 +6,22 @@ import { EXAMPLES, IncomingMessageSchema, type IncomingMessage } from "@/lib/mes
 import { takeFromQuota } from "@/lib/quota";
 import { RECORDINGS } from "@/lib/recordings";
 
+/** Un code plus court se devine. Mieux vaut une porte fermée qu'une porte fragile. */
+const MIN_TOKEN_LENGTH = 12;
+
 /**
  * La porte d'entrée de l'agent, pour n8n et pour la page d'essai.
  *
- * - `AGENT_TOKEN` absent : la route est fermée. Présent, c'est le jeton de n8n ou le code d'accès de l'essai.
+ * - `AGENT_TOKEN` : le jeton de n8n, ou le code d'accès de l'essai. Absent ou trop court, la route est fermée.
  * - `AGENT_REPLAY=1` : rejoue les enregistrements, pour essayer le flux sans clé d'API.
  * - `AGENT_DAILY_LIMIT` : combien de messages le modèle traite par jour, vingt par défaut.
  */
 export async function POST(request: Request) {
-  const token = process.env.AGENT_TOKEN;
-  if (!token)
+  const token = process.env.AGENT_TOKEN ?? "";
+  if (token.length < MIN_TOKEN_LENGTH) {
+    if (token) console.error(`AGENT_TOKEN a moins de ${MIN_TOKEN_LENGTH} caractères : la porte reste fermée.`);
     return Response.json({ error: "Le traitement en direct est fermé ici." }, { status: 503 });
+  }
   if (!sameSecret(request.headers.get("authorization") ?? "", `Bearer ${token}`))
     return Response.json({ error: "Jeton absent ou faux." }, { status: 401 });
 

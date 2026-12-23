@@ -26,6 +26,9 @@ const REFUSALS: Record<number, string> = {
   503: "L’essai en direct est fermé pour le moment.",
 };
 
+const CUT = "La connexion a été coupée. Réessayez.";
+const TOO_FAST = "Trop de messages en peu de temps. Réessayez dans dix minutes.";
+
 async function askAgent(message: IncomingMessage, code: string): Promise<State> {
   try {
     const response = await fetch("/api/demandes", {
@@ -33,12 +36,13 @@ async function askAgent(message: IncomingMessage, code: string): Promise<State> 
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${code}` },
       body: JSON.stringify(message),
     });
-    const answer = await response.json();
-    return response.ok
-      ? { step: "done", message, run: answer.run }
-      : { step: "writing", error: REFUSALS[response.status] ?? answer.error };
+    // Notre route explique ses refus en JSON. Le pare-feu de Vercel, non.
+    const answer = await response.json().catch(() => null);
+    if (response.ok && answer) return { step: "done", message, run: answer.run };
+    const unexplained = response.status === 429 ? TOO_FAST : CUT;
+    return { step: "writing", error: REFUSALS[response.status] ?? answer?.error ?? unexplained };
   } catch {
-    return { step: "writing", error: "La connexion a été coupée. Réessayez." };
+    return { step: "writing", error: CUT };
   }
 }
 

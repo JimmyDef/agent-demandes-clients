@@ -75,6 +75,14 @@ describe("quand l’agent n’aboutit pas, une personne reprend la main", () => 
     expect(run.status).toBe("manual");
   });
 
+  it("plafonne ce que l’agent écrit pour toute la demande, pas à chaque tour", async () => {
+    const wordy = { ...callsTool("lookup_customer"), usage: { input_tokens: 100, output_tokens: 1_900 } };
+    const model = scriptedModel(...Array.from({ length: 6 }, () => wordy as never));
+    const run = await handleMessage(MESSAGE, model);
+    expect(run).toMatchObject({ status: "manual", reason: "La réponse de l’agent était trop longue." });
+    expect(model.requests.map(({ max_tokens }) => max_tokens)).toEqual([4_000, 2_100, 200]);
+  });
+
   it("redemande une fois quand la mise en forme échoue", async () => {
     const run = await handleMessage(
       MESSAGE,

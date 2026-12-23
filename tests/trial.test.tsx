@@ -60,6 +60,15 @@ describe("l’essai en direct", () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Mon évier fuit.");
   });
 
+  it.each([
+    [429, /dix minutes/],
+    [500, /connexion/],
+  ])("explique un refus %i qui ne vient pas de l’agent, mais du pare-feu ou du serveur", async (status, message) => {
+    server.mockResolvedValueOnce(new Response("Too Many Requests", { status }));
+    await write();
+    expect((await screen.findByRole("alert")).textContent).toMatch(message);
+  });
+
   it("survit à une coupure du réseau", async () => {
     server.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await write();
