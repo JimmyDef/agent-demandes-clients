@@ -1,0 +1,25 @@
+# Pour essayer le flux en local : n8n et une fausse boîte mail (Mailpit).
+# Rien ne sort de la machine. Les accès de `acces-essai.json` n'ouvrent rien d'autre.
+name: demandes-clients
+services:
+  n8n:
+    image: n8nio/n8n:3.7.4
+    ports: ["127.0.0.1:5678:5678"]
+    environment:
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_ENCRYPTION_KEY: essai-local
+      WEBHOOK_URL: http://localhost:5678/
+      GENERIC_TIMEZONE: Europe/Paris
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [".:/essai:ro"]
+    entrypoint: ["sh", "/essai/demarrer.sh"]
+    healthcheck:
+      test: test -f "$$HOME/.n8n/essai-pret" && wget -qO /dev/null http://127.0.0.1:5678/healthz/readiness
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    depends_on: [mailpit]
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8025:8025"]

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "essaiSmtp0000001",
+    "name": "Envoi d’e-mails",
+    "type": "smtp",
+    "data": {
+      "host": "mailpit",
+      "port": 1025,
+      "user": "",
+      "password": "",
+      "secure": false,
+      "disableStartTls": true
+    }
+  },
+  {
+    "id": "essaiJeton000001",
+    "name": "Jeton de l’agent",
+    "type": "httpHeaderAuth",
+    "data": {
+      "name": "Authorization",
+      "value": "Bearer essai-local"
+    }
+  }
+]

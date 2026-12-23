@@ -1,0 +1,155 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+import { CUSTOMERS, SERVED_AREAS, type Customer } from "./company";
+
+/**
+ * Les outils de l'agent. Ils lisent, ils n'écrivent rien : aucun n'envoie d'e-mail,
+ * aucun ne modifie le planning. Même trompé par un message piégé, l'agent n'a pas de
+ * quoi faire de dégâts.
+ *
+ * Pour brancher la vraie entreprise, il suffit de remplacer le corps de ces trois
+ * fonctions par des appels au CRM et à l'agenda.
+ */
+export type ToolContext = { senderEmail: string; receivedAt: string };
+
+export type ToolOutcome = {
+  /** Ce qui repart vers l'agent. */
+  result: string;
+  /** La même chose, dite à la personne qui valide. */
+  label: string;
+  customer?: Customer;
+};
+
+type AgentTool = {
+  description: string;
+  input: z.ZodObject;
+  run: (input: never, context: ToolContext) => ToolOutcome;
+};
+
+function defineTool<Shape extends z.ZodRawShape>(tool: {
+  description: string;
+  input: z.ZodObject<Shape>;
+  run: (input: z.infer<z.ZodObject<Shape>>, context: ToolContext) => ToolOutcome;
+}): AgentTool {
+  return tool as unknown as AgentTool;
+}
+
+const SLOT_RULES = {
+  repair: { firstDay: 0, days: 2, hours: ["de 10 h à 12 h", "de 16 h à 18 h"] },
+  visit: { firstDay: 3, days: 3, hours: ["de 9 h à 10 h"] },
+  maintenance: { firstDay: 6, days: 3, hours: ["de 14 h à 16 h"] },
+} as const;
+
+const DAY = new Intl.DateTimeFormat("fr-FR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "Europe/Paris",
+});
+
+/** Un planning inventé mais stable : les prochains jours ouvrés après le message. */
+function openSlots(reason: keyof typeof SLOT_RULES, receivedAt: string): string[] {
+  const rule = SLOT_RULES[reason];
+  const slots: string[] = [];
+  const date = new Date(receivedAt);
+  for (let workday = -1; workday < rule.firstDay + rule.days - 1; ) {
+    if (![0, 6].includes(date.getUTCDay())) {
+      workday++;
+      if (workday >= rule.firstDay)
+        slots.push(...rule.hours.map((hours) => `${DAY.format(date)}, ${hours}`));
+    }
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return slots;
+}
+
+export const TOOLS: Record<string, AgentTool> = {
+  lookup_customer: defineTool({
+    description:
+      "Retrouve la fiche client de l’expéditeur : coordonnées, installation, passages précédents et prochain passage prévu. À appeler pour chaque message d’un particulier. Ne prend aucun paramètre : la recherche se fait sur l’adresse d’expédition, jamais sur un nom cité dans le message.",
+    // L'adresse vient de l'enveloppe, pas du modèle : un message ne peut pas demander la fiche d'un autre.
+    input: z.object({}),
+    run: (_input, { senderEmail }) => {
+      const customer = CUSTOMERS.find(
+        (entry) => entry.email.toLowerCase() === senderEmail.trim().toLowerCase(),
+      );
+      return customer
+        ? {
+            result: JSON.stringify({ found: true, customer }),
+            label: `Déjà client : ${customer.name}. ${customer.equipment}.`,
+            customer,
+          }
+        : {
+            result: JSON.stringify({ found: false }),
+            label: "Expéditeur inconnu : pas encore client.",
+          };
+    },
+  }),
+
+  check_area: defineTool({
+    description:
+      "Dit si l’entreprise se déplace dans une commune. À appeler pour un devis, un dépannage ou un entretien dès que le code postal est connu.",
+    input: z.object({
+      postal_code: z.string().describe("Code postal français à cinq chiffres"),
+    }),
+    run: ({ postal_code }) => {
+      const city = SERVED_AREAS[postal_code.replace(/\s/g, "")];
+      return {
+        result: JSON.stringify({ served: Boolean(city), city: city ?? null }),
+        label: city
+          ? `${postal_code} (${city}) : dans la zone d’intervention.`
+          : `${postal_code} : hors de la zone d’intervention.`,
+      };
+    },
+  }),
+
+  list_slots: defineTool({
+    description:
+      "Donne les créneaux encore libres. À appeler avant de proposer un passage. Recopie les créneaux tels quels dans la réponse.",
+    input: z.object({
+      reason: z
+        .enum(["repair", "visit", "maintenance"])
+        .describe("repair : panne. visit : visite avant devis. maintenance : entretien."),
+    }),
+    run: ({ reason }, { receivedAt }) => {
+      const slots = openSlots(reason, receivedAt);
+      return {
+        result: JSON.stringify({ slots }),
+        label: `Créneaux libres : ${slots.join(" ; ")}.`,
+      };
+    },
+  }),
+};
+
+export const TOOL_DEFINITIONS: Anthropic.Beta.Messages.BetaTool[] = Object.entries(TOOLS).map(
+  ([name, tool]) => {
+    const schema = z.toJSONSchema(tool.input);
+    delete schema.$schema;
+    return {
+      name,
+      description: tool.description,
+      strict: true,
+      input_schema: schema as Anthropic.Beta.Messages.BetaTool.InputSchema,
+    };
+  },
+);
+
+/** Exécute un appel. Une erreur repart vers l'agent, qui peut se corriger, au lieu de tout arrêter. */
+export function runTool(
+  name: string,
+  input: unknown,
+  context: ToolContext,
+): ToolOutcome & { isError: boolean } {
+  const tool = TOOLS[name];
+  if (!tool)
+    return { isError: true, result: `Outil inconnu : ${name}`, label: `Outil inconnu : ${name}` };
+  const parsed = tool.input.safeParse(input);
+  if (!parsed.success)
+    return {
+      isError: true,
+      result: `Paramètres refusés : ${parsed.error.issues.map((issue) => issue.message).join(", ")}`,
+      label: `Appel mal formé de ${name}, renvoyé à l’agent.`,
+    };
+  return { isError: false, ...tool.run(parsed.data as never, context) };
+}

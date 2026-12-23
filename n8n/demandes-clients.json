@@ -1,0 +1,629 @@
+{
+  "id": "demandesClients1",
+  "name": "Demandes clients",
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        -80
+      ],
+      "parameters": {
+        "content": "## 1. Un message arrive\nEn vrai : la boîte de l’accueil. Active **Nouvel e-mail** et donne-lui l’accès IMAP.\n\nPour essayer : `npm run n8n:essai`.",
+        "width": 460,
+        "height": 560
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        360,
+        -80
+      ],
+      "parameters": {
+        "content": "## 2. L’agent prépare\nIl lit, consulte et rédige. Il n’envoie rien. S’il ne répond pas, le message part quand même à une personne.",
+        "width": 460,
+        "height": 560
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        840,
+        -80
+      ],
+      "parameters": {
+        "content": "## 3. Une personne décide\nElle reçoit le résumé par e-mail, corrige la réponse dans le formulaire, puis envoie. Ou pas.",
+        "width": 700,
+        "height": 560,
+        "color": 4
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        -80
+      ],
+      "parameters": {
+        "content": "## 4. La fiche est rangée\nDans une table n8n. À remplacer par le CRM de l’entreprise.",
+        "width": 480,
+        "height": 560
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Nouvel e-mail",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.2,
+      "position": [
+        -60,
+        100
+      ],
+      "parameters": {
+        "format": "simple",
+        "options": {}
+      },
+      "disabled": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Essai sans boîte mail",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -60,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demande",
+        "options": {}
+      },
+      "webhookId": "demande"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        160,
+        200
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "00000000-0000-4000-8000-000000000007",
+              "name": "from",
+              "type": "string",
+              "value": "={{ ($json.body?.from ?? $json.from).match(/[^<>\\s]+@[^<>\\s]+/)[0] }}"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000008",
+              "name": "subject",
+              "type": "string",
+              "value": "={{ $json.body?.subject ?? $json.subject }}"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000009",
+              "name": "body",
+              "type": "string",
+              "value": "={{ $json.body?.body ?? $json.textPlain }}"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000010",
+              "name": "receivedAt",
+              "type": "string",
+              "value": "={{ $json.body?.receivedAt ?? new Date($json.date).toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Demander à l’agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        420,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:3000/api/demandes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "essaiJeton000001",
+          "name": "Jeton de l’agent"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Que faire ?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        640,
+        120
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "00000000-0000-4000-8000-000000000013",
+                    "leftValue": "={{ $json.approval.canSend }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "À relire"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "00000000-0000-4000-8000-000000000014",
+                    "leftValue": "={{ $json.run.ticket?.kind ?? \"\" }}",
+                    "rightValue": "unwanted",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Indésirable"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "À la main"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Relire et corriger",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        40
+      ],
+      "parameters": {
+        "operation": "sendAndWait",
+        "fromEmail": "Vaudrelin Chauffage <accueil@vaudrelin.example.com>",
+        "toEmail": "accueil@vaudrelin.example.com",
+        "subject": "={{ $json.approval.subject }}",
+        "message": "={{ $json.approval.text }}",
+        "responseType": "customForm",
+        "defineForm": "fields",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "decision",
+              "fieldLabel": "Que faire de cette réponse ?",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Envoyer"
+                  },
+                  {
+                    "option": "Ne pas envoyer"
+                  }
+                ]
+              },
+              "defaultValue": "Envoyer",
+              "requiredField": true
+            },
+            {
+              "fieldName": "subject",
+              "fieldLabel": "Objet",
+              "fieldType": "text",
+              "defaultValue": "={{ $json.run.ticket.reply.subject }}",
+              "requiredField": true
+            },
+            {
+              "fieldName": "body",
+              "fieldLabel": "Réponse",
+              "fieldType": "textarea",
+              "defaultValue": "={{ $json.run.ticket.reply.body }}",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "messageButtonLabel": "Relire et envoyer",
+          "responseFormTitle": "Relire la réponse",
+          "responseFormButtonLabel": "Valider",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "essaiSmtp0000001",
+          "name": "Envoi d’e-mails"
+        }
+      },
+      "webhookId": "relecture"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "Envoyer ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "00000000-0000-4000-8000-000000000017",
+              "leftValue": "={{ $json.data.decision }}",
+              "rightValue": "Envoyer",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "Répondre au client",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        -20
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "Vaudrelin Chauffage <accueil@vaudrelin.example.com>",
+        "toEmail": "={{ $('Message').item.json.from }}",
+        "subject": "={{ $json.data.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.data.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "essaiSmtp0000001",
+          "name": "Envoi d’e-mails"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "Prévenir une personne",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        320
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "Vaudrelin Chauffage <accueil@vaudrelin.example.com>",
+        "toEmail": "accueil@vaudrelin.example.com",
+        "subject": "={{ $json.approval?.subject ?? '[À traiter à la main] ' + $('Message').item.json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.approval?.text ?? 'L’agent n’a pas répondu. Le message est intact, il n’attend que vous.\\n\\nMessage reçu de ' + $('Message').item.json.from + '\\nObjet : ' + $('Message').item.json.subject + '\\n\\n' + $('Message').item.json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "essaiSmtp0000001",
+          "name": "Envoi d’e-mails"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "Table des demandes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1620,
+        200
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "Demandes clients",
+        "columns": {
+          "column": [
+            {
+              "name": "recu",
+              "type": "string"
+            },
+            {
+              "name": "expediteur",
+              "type": "string"
+            },
+            {
+              "name": "type",
+              "type": "string"
+            },
+            {
+              "name": "urgence",
+              "type": "string"
+            },
+            {
+              "name": "resume",
+              "type": "string"
+            },
+            {
+              "name": "pour",
+              "type": "string"
+            },
+            {
+              "name": "manque",
+              "type": "string"
+            },
+            {
+              "name": "suite",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000022",
+      "name": "Ranger la fiche",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Demandes clients"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "recu": "={{ $('Message').item.json.receivedAt }}",
+            "expediteur": "={{ $('Message').item.json.from }}",
+            "type": "={{ $('Demander à l’agent').item.json.run?.ticket?.kind ?? '' }}",
+            "urgence": "={{ $('Demander à l’agent').item.json.run?.ticket?.urgency ?? '' }}",
+            "resume": "={{ $('Demander à l’agent').item.json.run?.ticket?.summary ?? $('Message').item.json.subject }}",
+            "pour": "={{ $('Demander à l’agent').item.json.run?.ticket?.assignee ?? '' }}",
+            "manque": "={{ ($('Demander à l’agent').item.json.run?.missing ?? []).join(', ') }}",
+            "suite": "={{ $('Répondre au client').isExecuted ? 'Réponse envoyée' : $('Relire et corriger').isExecuted ? 'Relue, pas envoyée' : $('Prévenir une personne').isExecuted ? 'À traiter à la main' : 'Indésirable, classée' }}"
+          }
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Nouvel e-mail": {
+      "main": [
+        [
+          {
+            "node": "Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Essai sans boîte mail": {
+      "main": [
+        [
+          {
+            "node": "Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message": {
+      "main": [
+        [
+          {
+            "node": "Demander à l’agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demander à l’agent": {
+      "main": [
+        [
+          {
+            "node": "Que faire ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prévenir une personne",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Que faire ?": {
+      "main": [
+        [
+          {
+            "node": "Relire et corriger",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Table des demandes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prévenir une personne",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relire et corriger": {
+      "main": [
+        [
+          {
+            "node": "Envoyer ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer ?": {
+      "main": [
+        [
+          {
+            "node": "Répondre au client",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Table des demandes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Répondre au client": {
+      "main": [
+        [
+          {
+            "node": "Table des demandes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prévenir une personne": {
+      "main": [
+        [
+          {
+            "node": "Table des demandes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table des demandes": {
+      "main": [
+        [
+          {
+            "node": "Ranger la fiche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  },
+  "active": false,
+  "pinData": {}
+}
