@@ -9,7 +9,7 @@ services:
       N8N_SECURE_COOKIE: "false"
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_ENCRYPTION_KEY: essai-local
-      WEBHOOK_URL: http://localhost:5678/
+      N8N_WEBHOOK_URL: http://localhost:5678/
       GENERIC_TIMEZONE: Europe/Paris
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [".:/essai:ro"]

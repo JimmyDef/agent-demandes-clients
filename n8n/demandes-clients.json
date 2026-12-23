@@ -8,12 +8,12 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -120,
+        -340,
         -80
       ],
       "parameters": {
-        "content": "## 1. Un message arrive\nEn vrai : la boîte de l’accueil. Active **Nouvel e-mail** et donne-lui l’accès IMAP.\n\nPour essayer : `npm run n8n:essai`.",
-        "width": 460,
+        "content": "## 1. Un message arrive\nEn vrai : la boîte de l’accueil. Active **Nouvel e-mail** et donne-lui l’accès IMAP. Chaque e-mail suit ensuite son propre chemin : une réponse qui attend ne bloque pas les autres.\n\nPour essayer : `npm run n8n:essai`.",
+        "width": 680,
         "height": 560
       }
     },
@@ -69,14 +69,54 @@
       "type": "n8n-nodes-base.emailReadImap",
       "typeVersion": 2.2,
       "position": [
-        -60,
-        100
+        -280,
+        60
       ],
       "parameters": {
-        "format": "simple",
+        "format": "resolved",
         "options": {}
       },
       "disabled": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000023",
+      "name": "Un par un",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        -60,
+        60
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "demandesClients1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000024",
+      "name": "Un seul e-mail",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -60,
+        200
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
     },
     {
       "id": "00000000-0000-4000-8000-000000000006",
@@ -85,7 +125,7 @@
       "typeVersion": 2.3,
       "position": [
         -60,
-        300
+        340
       ],
       "parameters": {
         "httpMethod": "POST",
@@ -110,25 +150,25 @@
               "id": "00000000-0000-4000-8000-000000000007",
               "name": "from",
               "type": "string",
-              "value": "={{ ($json.body?.from ?? $json.from).match(/[^<>\\s]+@[^<>\\s]+/)[0] }}"
+              "value": "={{ $json.body?.from ?? $json.from.value[0].address }}"
             },
             {
               "id": "00000000-0000-4000-8000-000000000008",
               "name": "subject",
               "type": "string",
-              "value": "={{ $json.body?.subject ?? $json.subject }}"
+              "value": "={{ $json.body?.subject ?? $json.subject ?? '' }}"
             },
             {
               "id": "00000000-0000-4000-8000-000000000009",
               "name": "body",
               "type": "string",
-              "value": "={{ $json.body?.body ?? $json.textPlain }}"
+              "value": "={{ $json.body?.body ?? $json.text }}"
             },
             {
               "id": "00000000-0000-4000-8000-000000000010",
               "name": "receivedAt",
               "type": "string",
-              "value": "={{ $json.body?.receivedAt ?? new Date($json.date).toISOString() }}"
+              "value": "={{ $json.body?.receivedAt ?? new Date($json.date ?? Date.now()).toISOString() }}"
             }
           ]
         },
@@ -146,7 +186,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:3000/api/demandes",
+        "url": "http://host.docker.internal:3210/api/demandes",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -482,6 +522,17 @@
   ],
   "connections": {
     "Nouvel e-mail": {
+      "main": [
+        [
+          {
+            "node": "Un par un",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Un seul e-mail": {
       "main": [
         [
           {

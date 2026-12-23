@@ -8,8 +8,9 @@ if [ ! -f "$HOME/.n8n/essai-pret" ]; then
   n8n import:credentials --input=/essai/acces-essai.json
   n8n import:workflow --input=/essai/demandes-clients.json
   n8n publish:workflow --id=demandesClients1
-  touch "$HOME/.n8n/essai-pret"
   kill "$premier"
   wait "$premier" || true
+  # En dernier : sinon Docker croit l'essai prêt alors que n8n est en train de redémarrer.
+  touch "$HOME/.n8n/essai-pret"
 fi
 exec n8n start

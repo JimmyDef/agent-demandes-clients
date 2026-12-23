@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { EXAMPLES, type IncomingMessage } from "@/lib/messages";
+import { RECORDINGS } from "@/lib/recordings";
 
 const WEBHOOK = "http://localhost:5678/webhook/demande";
 const MAILPIT = "http://localhost:8025/api/v1";
@@ -38,6 +39,16 @@ async function waitForMail(address: string, subject: string) {
   throw new Error(`Aucun e-mail « ${subject} » pour ${address}`);
 }
 
+/** n8n envoie l'e-mail juste avant de se mettre en attente : le formulaire peut tarder un instant. */
+async function openForm(link: string): Promise<string> {
+  for (let tries = 0; tries < 40; tries++) {
+    const response = await fetch(link);
+    if (response.ok) return response.text();
+    await wait(250);
+  }
+  throw new Error("Le formulaire de relecture ne s’ouvre pas");
+}
+
 const example = (id: string) => EXAMPLES.find((entry) => entry.id === id)!;
 
 await fetch(`${MAILPIT}/messages`, { method: "DELETE" });
@@ -55,8 +66,9 @@ assert.match(review.Subject, /Devis/);
 assert.match(review.Text, /Il manque\s+- Téléphone\s+- Adresse/);
 const link = review.HTML.match(/href="([^"]*webhook-waiting[^"]*)"/)?.[1].replaceAll("&amp;", "&");
 assert.ok(link, "L’e-mail de relecture ne contient pas de lien");
-const page = await (await fetch(link)).text();
-assert.match(page, /Votre projet de salle de bains/, "Le formulaire n’est pas prérempli");
+const run = RECORDINGS.runs[quote.id];
+const subject = run.status === "ready" ? run.ticket.reply?.subject : undefined;
+assert.ok(subject && (await openForm(link)).includes(subject), "Le formulaire n’est pas prérempli");
 assert.equal((await mailsTo(quote.from)).length, 0, "Une réponse est partie avant la relecture");
 
 const form = new FormData();

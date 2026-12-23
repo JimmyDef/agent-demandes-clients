@@ -12,7 +12,7 @@
     "test": "vitest run",
     "record": "tsx scripts/record.ts",
     "evals": "tsx evals/run.ts",
-    "n8n:agent": "AGENT_TOKEN=essai-local AGENT_REPLAY=1 next dev -H 0.0.0.0",
+    "n8n:agent": "AGENT_TOKEN=essai-local AGENT_REPLAY=1 next dev -H 0.0.0.0 -p 3210",
     "n8n:start": "docker compose -f n8n/compose.yml up -d --wait",
     "n8n:essai": "tsx n8n/essai.ts",
     "n8n:verifier": "tsx n8n/verifier.ts",
