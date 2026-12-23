@@ -56,5 +56,5 @@ function describeCost(run: AgentRun): string | null {
   const cost = costOf(run.model, run.usage);
   return cost === null
     ? null
-    : `${run.usage.turns} échanges avec le modèle, ${DOLLARS.format(cost)} au total.`;
+    : `${run.usage.turns} ${run.usage.turns > 1 ? "échanges" : "échange"} avec le modèle, ${DOLLARS.format(cost)} au total.`;
 }

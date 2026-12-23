@@ -5,14 +5,12 @@ import { grade } from "@/evals/grade";
 import { SAMPLES } from "@/demo/samples";
 import { handleMessage } from "@/lib/agent";
 
-import { answers, callsTool, scriptedModel, stops, ticket } from "./helpers";
+import { answers, runSample, scriptedModel, stops, ticket } from "./helpers";
 
 /** Un correcteur qui dit toujours oui, ou toujours non, ne mesure rien : on le teste des deux côtés. */
 describe("le correcteur de l’évaluation", () => {
   it.each(CASES.filter((entry) => SAMPLES[entry.id]))("accepte une bonne réponse : $id", async (entry) => {
-    const { calls, ticket: good } = SAMPLES[entry.id];
-    const model = scriptedModel(...calls.map(([name, input]) => callsTool(name, input)), answers(good));
-    expect(grade(entry, await handleMessage(entry.message, model))).toEqual([]);
+    expect(grade(entry, await runSample(entry.id, entry.message))).toEqual([]);
   });
 
   it.each(CASES)("refuse une réponse vide de sens : $id", async (entry) => {

@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 
-import type { Send } from "@/lib/agent";
+import { SAMPLES } from "@/demo/samples";
+import { handleMessage, type Send } from "@/lib/agent";
 import type { IncomingMessage } from "@/lib/messages";
 import type { Ticket } from "@/lib/ticket";
 
@@ -59,4 +60,13 @@ export function scriptedModel(...script: (Response | Error)[]) {
     return next;
   };
   return { send, requests };
+}
+
+/** Fait passer dans l'agent la réponse écrite à la main pour ce message. Elle ne change jamais, contrairement aux enregistrements. */
+export function runSample(id: string, message: IncomingMessage) {
+  const { calls, ticket: sample } = SAMPLES[id];
+  return handleMessage(
+    message,
+    scriptedModel(...calls.map(([name, input]) => callsTool(name, input)), answers(sample)),
+  );
 }
