@@ -1,5 +1,5 @@
 /**
- * Reconnaît les montants, les dates et les numéros dans du français courant.
+ * Reconnaît les montants, les dates, les numéros et les liens dans du français courant.
  *
  * Chaque mention reçoit une clé, la même pour toutes ses écritures : « 12/01 » et
  * « 12 janvier », « 4 500 € » et « 4500 EUR ». Une réponse invente quelque chose quand
@@ -22,7 +22,8 @@ function simplify(char: string): string {
   if (/[“”«»]/.test(char)) return '"';
   if (/[‐‑–—]/.test(char)) return "-";
   // Selon l'appareil, « é » est une lettre, ou un « e » suivi d'un accent : on ne garde que la lettre.
-  return char.normalize("NFD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().charAt(0);
+  // Les variantes d'un même signe, comme le « ５ » large des claviers asiatiques, redeviennent ordinaires.
+  return char.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().charAt(0);
 }
 
 /** Minuscules sans accents, espaces regroupés, ponctuation unifiée. `span` retrouve l'endroit d'origine. */
@@ -67,22 +68,28 @@ const COUNT =
   "(?:une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?|mille)";
 const ROUGHLY = `(?:${COUNT}|quelques|plusieurs|milliers?|(?:diz|quinz|vingt|trent|quarant|cinquant|soixant|cent)aines?)`;
 
+/** Toutes les devises se valent ici : la question est de savoir si quelqu'un a donné ce chiffre. */
+const CURRENCY = String.raw`(?:€|\$|£|(?:euros?|eur|dollars?|usd|francs?|chf|gbp|ht|ttc)\b)`;
+
 /** Trois chiffres après un point ou une virgule sont des milliers, pas des centimes. */
 const toNumber = (written: string) =>
   Number(written.replace(/ |[.,](?=\d{3}(?:\D|$))/g, "").replace(",", "."));
 
 const AMOUNTS: Rule[] = [
-  // « 4 500 € », « 4500 EUR », « 4,5 k€ », « 4500 HT », « entre 4 000 et 5 000 € »
+  // « 4 500 € », « 4500 EUR », « 4,5 k€ », « 4500 HT », « 4 500 $ », « entre 4 000 et 5 000 € »
   [
-    new RegExp(`(?:(${NUMBER}) ?(?:a|et|ou|-) ?)?(${NUMBER}) ?(k)? ?(?:€|(?:euros?|eur|ht|ttc)\\b)`, "g"),
+    new RegExp(`(?:(${NUMBER}) ?(?:a|et|ou|-) ?)?(${NUMBER}) ?(k)? ?${CURRENCY}`, "g"),
     (_, from, to, thousands) =>
       [from, to].filter(Boolean).map((number) => `${toNumber(number) * (thousands ? 1000 : 1)} €`),
   ],
-  // « € 4500 »
-  [new RegExp(`(?<!\\d ?k? ?)(?:€|\\beur) ?(${NUMBER})`, "g"), (_, number) => [`${toNumber(number)} €`]],
+  // « € 4500 », « $4500 »
+  [
+    new RegExp(`(?<!\\d ?k? ?)(?:[€$£]|\\b(?:eur|usd|chf|gbp)) ?(${NUMBER})`, "g"),
+    (_, number) => [`${toNumber(number)} €`],
+  ],
   // « cinq mille euros », « une centaine d'euros »
   [
-    new RegExp(`\\b${ROUGHLY}(?:[ -](?:et[ -])?${ROUGHLY}){0,8} (?:d')?(?:€|euros?\\b)`, "g"),
+    new RegExp(`\\b${ROUGHLY}(?:[ -](?:et[ -])?${ROUGHLY}){0,8} (?:d')?${CURRENCY}`, "g"),
     (amount) => [amount],
   ],
   // « 10 % », « 10 pour cent »
@@ -177,6 +184,41 @@ const PHONES: Rule[] = [
     /(?:(?:\+|\b00)33[ .-]?(?:\(0\) ?)?|\b0)((?:[ .-]?\d){9}|(?:[ .-]?\d){10,12}|(?:[ .-]?\d){8})(?!\d)/g,
     (_, digits) => [`0${digits.replace(/\D/g, "")}`],
   ],
+  // « +44 20 7946 0958 », « 0044 (0)20 7946 0958 »
+  [
+    /(?:\+|\b00)[ .-]?(?!33)([1-9](?:[ .()\/-]{0,2}\d){6,13})(?!\d)/g,
+    (_, digits) => [`+${digits.replace(/\(0\)|\D/g, "")}`],
+  ],
 ];
 
-export const findPhones = (text: string) => scan(text, PHONES);
+/* ---------- Liens, adresses e-mail, comptes bancaires ---------- */
+
+/** La suite d'un lien, jusqu'à l'espace, sans la ponctuation de la phrase qui le contient. */
+const REST = String.raw`[^\s<>"]*[^\s<>".,;:!?)]`;
+
+const LINK = new RegExp(
+  [
+    // « https://ailleurs.fr/payer », « www.ailleurs.fr »
+    String.raw`(?<![a-z0-9+.-])(?:[a-z][a-z0-9+.-]*:\/\/|www\.)${REST}`,
+    // « compta@ailleurs.fr »
+    String.raw`(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+`,
+    // « ailleurs.fr », mais pas le « M.Dupont » de quelqu'un qui oublie l'espace
+    String.raw`(?<![\w.-])(?:[a-z0-9-]{2,}\.)+[a-z]{2,}(?![\w-]|\.\w)(?:[\/?#]${REST})?`,
+    // « t.co/payer » : un nom d'une seule lettre se reconnaît à la barre qui le suit
+    String.raw`(?<![\w.-])[a-z0-9-]\.[a-z]{2,}\/${REST}`,
+  ].join("|"),
+  "g",
+);
+
+/** « FR76 3000 6000 … » : deux lettres, deux chiffres, parfois le nom de la banque, puis des chiffres. */
+const IBAN = /\b[a-z]{2}\d{2}(?:[ .-]?[a-z]{4})?(?:[ .-]?\d){8,}/g;
+
+const LINKS: Rule[] = [
+  [LINK, (link) => [link]],
+  [IBAN, (account) => [account.replace(/[ .-]/g, "")]],
+];
+
+export const findLinks = (text: string) => scan(text, LINKS);
+
+/** Un IBAN contient de quoi ressembler à un téléphone, mais il est déjà signalé pour ce qu'il est. */
+export const findPhones = (text: string) => scan(text, PHONES, IBAN);

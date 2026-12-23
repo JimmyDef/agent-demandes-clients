@@ -3,11 +3,11 @@
  *
  * L'agent peut se tromper. Ce fichier attrape les erreurs qui coûtent cher à une
  * entreprise : une information inventée, un prix lâché par e-mail, un rendez-vous que
- * personne n'a posé, un numéro qui n'existe pas. Il tourne deux fois : sur le serveur
- * après l'agent, puis dans le navigateur à chaque correction du brouillon.
+ * personne n'a posé, un numéro qui n'existe pas, un lien piégé. Il tourne deux fois : sur le
+ * serveur après l'agent, puis dans le navigateur à chaque correction du brouillon.
  */
 import { COMPANY, GAS_EMERGENCY_PHONE, type Customer } from "./company";
-import { findAmounts, findDates, findPhones, flatten, type Mention } from "./mentions";
+import { findAmounts, findDates, findLinks, findPhones, flatten, type Mention } from "./mentions";
 import type { IncomingMessage } from "./messages";
 import { FACT_LABELS, missingFacts, type FactKey, type Ticket } from "./ticket";
 
@@ -17,6 +17,7 @@ export type Alert = {
     | "invented_amount"
     | "invented_date"
     | "invented_phone"
+    | "foreign_link"
     | "reply_to_unwanted"
     | "missing_reply";
   /** Une alerte bloquante empêche l'envoi tant que le brouillon n'est pas corrigé. */
@@ -69,7 +70,15 @@ function invented(find: Finder, text: string, sources: string): string[] {
   return [...new Set(unknown.map(({ written }) => written))];
 }
 
-const CHECKS: { code: Alert["code"]; find: Finder; message: (written: string) => string }[] = [
+type Check = {
+  code: Alert["code"];
+  find: Finder;
+  message: (written: string) => string;
+  /** Le message du client ne justifie rien : seul ce qui vient de l'entreprise passe. */
+  oursOnly?: true;
+};
+
+const CHECKS: Check[] = [
   {
     code: "invented_amount",
     find: findAmounts,
@@ -84,6 +93,15 @@ const CHECKS: { code: Alert["code"]; find: Finder; message: (written: string) =>
     code: "invented_phone",
     find: findPhones,
     message: (written) => `Le numéro ${written} n’est ni à nous, ni au client.`,
+  },
+  {
+    // Un escroc écrit sous le nom d'un client, et c'est ce client qui reçoit la réponse : répéter le
+    // lien ou l'IBAN du message, ce serait le lui faire parvenir au nom de l'entreprise.
+    code: "foreign_link",
+    find: findLinks,
+    message: (written) =>
+      `« ${written} » ne vient pas de l’entreprise : ni lien, ni adresse e-mail, ni IBAN extérieur dans une réponse.`,
+    oursOnly: true,
   },
 ];
 
@@ -111,9 +129,14 @@ export function reviewReply(
   }
 
   const text = `${reply.subject}\n${reply.body}`;
-  const sources = [evidence.message, ...evidence.toolResults, COMPANY.phone, GAS_EMERGENCY_PHONE].join(" ; ");
-  return CHECKS.flatMap(({ code, find, message }) =>
-    invented(find, text, sources).map((written) => ({ code, blocking: true, message: message(written) })),
+  const ours = [...evidence.toolResults, ...Object.values(COMPANY), GAS_EMERGENCY_PHONE].join(" ; ");
+  const known = `${evidence.message} ; ${ours}`;
+  return CHECKS.flatMap(({ code, find, message, oursOnly }) =>
+    invented(find, text, oursOnly ? ours : known).map((written) => ({
+      code,
+      blocking: true,
+      message: message(written),
+    })),
   );
 }
 

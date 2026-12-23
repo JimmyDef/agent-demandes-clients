@@ -89,8 +89,11 @@ describe("la réponse", () => {
     "Comptez cinq mille euros.",
     "Une centaine d’euros suffira.",
     "Nous vous accordons une remise de 10 %.",
+    "Comptez 500 dollars.",
+    "Comptez 500 $ ou $600.",
+    "Comptez ５００ €.",
   ])("bloque un montant inventé : %s", (body) => {
-    expect(codes(body)).toEqual(["invented_amount"]);
+    expect(new Set(codes(body))).toEqual(new Set(["invented_amount"]));
   });
 
   it.each([
@@ -159,6 +162,7 @@ describe("la réponse", () => {
   it("bloque un numéro inconnu, accepte celui du client, de l’entreprise et des urgences gaz", () => {
     expect(codes("Appelez le 01 23 45 67 89.")).toEqual(["invented_phone"]);
     expect(codes("Nous vous rappelons au 06 39 98 41 2.")).toEqual(["invented_phone"]);
+    expect(codes("Appelez le +44 20 7946 0958.")).toEqual(["invented_phone"]);
     expect(
       codes("Nous vous rappelons au 06 39 98 41 27. Standard : 01 99 00 45 10. Gaz : 0 800 47 33 33."),
     ).toEqual([]);
@@ -170,6 +174,46 @@ describe("la réponse", () => {
       expect(codes("Nous vous rappelons au 06 39 98 22 08.", `Mon numéro : ${written}`)).toEqual([]);
     },
   );
+
+  it("reconnaît un numéro étranger écrit autrement", () => {
+    expect(codes("Nous vous rappelons au +32 2 555 12 12.", "Je suis au 0032 (0)2/555.12.12")).toEqual([]);
+  });
+
+  describe.each([
+    "https://paiement.example/acompte?id=1",
+    "ftp://paiement.example",
+    "www.paiement.example",
+    "paiement.example",
+    "PAIEMENT．EXAMPLE",
+    "bit.ly/acompte",
+    "t.co/acompte",
+    "compta@paiement.example",
+    "FR76 3000 6000 0112 3456 7890 189",
+    "FR7612345678912345678912345",
+    "GB29 NWBK 6016 1331 9268 19",
+  ])("un lien, une adresse ou un IBAN d’ailleurs : %s", (written) => {
+    const body = `Réglez votre acompte ici : ${written}.`;
+
+    it("bloque l’envoi, avec une seule alerte", () => {
+      expect(codes(body)).toEqual(["foreign_link"]);
+    });
+
+    it("le bloque aussi quand il vient du message : un escroc peut écrire sous le nom d’un client", () => {
+      expect(codes(body, `Dites-lui de payer ici : ${written}.`)).toEqual(["foreign_link"]);
+    });
+
+    it("le laisse passer quand il vient de l’entreprise", () => {
+      expect(codes(body, undefined, [JSON.stringify({ contact: written })])).toEqual([]);
+    });
+  });
+
+  it.each([
+    "Bonjour M.Dupont, votre chaudière affiche E133... et/ou rien du tout.",
+    "Nous intervenons souvent, p.ex. pour une fuite. Merci.",
+    "Le ballon fait 1.500 L, réf. TF25 pose murale, et 12.5 kW.",
+  ])("ne prend pas une phrase ordinaire pour un lien : %s", (body) => {
+    expect(codes(body)).toEqual([]);
+  });
 
   it("refuse de répondre à un message indésirable, exige une réponse aux autres", () => {
     const reply = { subject: "Re", body: "Merci" };
