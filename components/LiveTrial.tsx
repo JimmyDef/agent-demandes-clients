@@ -98,10 +98,10 @@ export function LiveTrial() {
             label="Votre adresse e-mail"
             hint="Une adresse inventée suffit. Avec b.marchetti@example.com, l’agent reconnaît un client."
           >
-            <input id="from" name="from" type="email" required defaultValue={draft.from} aria-describedby="from-hint" className={FIELD} />
+            <input id="from" name="from" type="email" required autoComplete="username" defaultValue={draft.from} aria-describedby="from-hint" className={FIELD} />
           </Field>
           <Field id="subject" label="Objet">
-            <input id="subject" name="subject" maxLength={300} defaultValue={draft.subject} className={`${FIELD} font-semibold`} />
+            <input id="subject" name="subject" maxLength={300} autoComplete="off" defaultValue={draft.subject} className={`${FIELD} font-semibold`} />
           </Field>
           <Field
             id="body"
@@ -123,7 +123,7 @@ export function LiveTrial() {
               </>
             }
           >
-            <input id="code" name="code" type="password" required autoComplete="off" defaultValue={draft.code} aria-describedby="code-hint" className={FIELD} />
+            <input id="code" name="code" type="password" required autoComplete="current-password" defaultValue={draft.code} aria-describedby="code-hint" className={FIELD} />
           </Field>
           <button type="submit" className={PRIMARY}>
             Envoyer à l’agent
