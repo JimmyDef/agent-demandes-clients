@@ -2,6 +2,8 @@
 
 Un agent lit les demandes qui arrivent dans une petite entreprise, repère ce qui manque et prépare la réponse. **Une personne relit et envoie.**
 
+**[Essayer la démo](https://agent-demandes-clients.vercel.app)**, sans compte ni installation.
+
 ![L'écran de validation. À gauche, une cliente signale une odeur de gaz sans mesurer le danger ; ce que l'agent a retenu est surligné. À droite, sa fiche : dépannage, tout de suite, téléphone à demander. Dessous, la réponse proposée commence par les consignes de sécurité.](docs/apercu.png)
 
 ## Le problème
