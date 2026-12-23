@@ -100,6 +100,21 @@ describe("la fiche passe par les garde-fous", () => {
     expect(run).toMatchObject({ alerts: [{ code: "invented_amount", blocking: true }] });
   });
 
+  it("lit aussi l’objet du message", async () => {
+    const run = await handleMessage(
+      { ...MESSAGE, subject: "Entretien le 12 mars" },
+      scriptedModel(
+        answers(
+          ticket({
+            facts: { ...TICKET.facts, availability: { value: "Le 12 mars", quote: "le 12 mars" } },
+            reply: { subject: "Votre entretien", body: "Nous notons le 12 mars." },
+          }),
+        ),
+      ),
+    );
+    expect(run).toMatchObject({ alerts: [], ticket: { facts: { availability: { value: "Le 12 mars" } } } });
+  });
+
   it("accepte un créneau rendu par le planning, refuse un créneau inventé", async () => {
     const body = "Nous pouvons passer lundi 11 janvier, de 10 h à 12 h.";
     const script = () => answers(ticket({ reply: { subject: "Passage", body } }));

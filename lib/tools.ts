@@ -35,10 +35,11 @@ function defineTool<Shape extends z.ZodRawShape>(tool: {
   return tool as unknown as AgentTool;
 }
 
+/** Premier jour proposé, nombre de jours, et créneaux de chacun, en heures. */
 const SLOT_RULES = {
-  repair: { firstDay: 0, days: 2, hours: ["de 10 h à 12 h", "de 16 h à 18 h"] },
-  visit: { firstDay: 3, days: 3, hours: ["de 9 h à 10 h"] },
-  maintenance: { firstDay: 6, days: 3, hours: ["de 14 h à 16 h"] },
+  repair: { firstDay: 0, days: 2, hours: [[10, 12], [16, 18]] },
+  visit: { firstDay: 3, days: 3, hours: [[9, 10]] },
+  maintenance: { firstDay: 6, days: 3, hours: [[14, 16]] },
 } as const;
 
 const DAY = new Intl.DateTimeFormat("fr-FR", {
@@ -48,18 +49,27 @@ const DAY = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Europe/Paris",
 });
 
+/** La date et l'heure à Paris, quel que soit le fuseau du serveur : « 2027-01-11 07:12 ». */
+const PARIS = new Intl.DateTimeFormat("sv-SE", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Paris",
+});
+
 /** Un planning inventé mais stable : les prochains jours ouvrés après le message. */
 function openSlots(reason: keyof typeof SLOT_RULES, receivedAt: string): string[] {
-  const rule = SLOT_RULES[reason];
+  const { firstDay, days, hours } = SLOT_RULES[reason];
+  const [today, now] = PARIS.format(new Date(receivedAt)).split(" ");
   const slots: string[] = [];
-  const date = new Date(receivedAt);
-  for (let workday = -1; workday < rule.firstDay + rule.days - 1; ) {
-    if (![0, 6].includes(date.getUTCDay())) {
-      workday++;
-      if (workday >= rule.firstDay)
-        slots.push(...rule.hours.map((hours) => `${DAY.format(date)}, ${hours}`));
-    }
-    date.setUTCDate(date.getUTCDate() + 1);
+
+  // À midi, on est le même jour à Paris et sur le serveur.
+  const date = new Date(`${today}T12:00:00Z`);
+  for (let workday = 0; workday < firstDay + days; date.setUTCDate(date.getUTCDate() + 1)) {
+    if ([0, 6].includes(date.getUTCDay())) continue;
+    const isToday = date.toISOString().startsWith(today);
+    for (const [from, to] of workday >= firstDay ? hours : [])
+      if (!isToday || from > parseInt(now)) slots.push(`${DAY.format(date)}, de ${from} h à ${to} h`);
+    workday++;
   }
   return slots;
 }

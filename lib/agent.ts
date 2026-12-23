@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 
-import { reviewTicket, type Review } from "./checks";
+import { evidenceFrom, reviewTicket, type Review } from "./checks";
 import type { Customer } from "./company";
 import type { IncomingMessage } from "./messages";
 import { SYSTEM_PROMPT, toUserContent } from "./prompt";
@@ -128,7 +128,7 @@ export async function handleMessage(
     if (response.stop_reason === "end_turn") {
       const ticket = readTicket(response);
       if (!ticket) return manual("La fiche rendue par l’agent est illisible.");
-      const review = reviewTicket(ticket, { message: message.body, toolResults }, customer);
+      const review = reviewTicket(ticket, evidenceFrom(message, toolResults), customer);
       return {
         status: "ready",
         ...review,

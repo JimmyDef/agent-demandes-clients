@@ -3,11 +3,18 @@
 import { useMemo, useRef, useState } from "react";
 
 import type { AgentRun } from "@/lib/agent";
-import { reviewReply } from "@/lib/checks";
+import { evidenceFrom, reviewReply } from "@/lib/checks";
 import { setHandled, useHandled, type Outcome } from "@/lib/handled";
 import type { Example } from "@/lib/messages";
 import { highlight } from "@/lib/segments";
-import { ASSIGNEE_LABELS, FACT_LABELS, KIND_LABELS, URGENCY_LABELS, type FactKey } from "@/lib/ticket";
+import {
+  ASSIGNEE_LABELS,
+  FACT_LABELS,
+  KIND_LABELS,
+  URGENCY_LABELS,
+  type FactKey,
+  type Ticket,
+} from "@/lib/ticket";
 
 type ReadyRun = Extract<AgentRun, { status: "ready" }>;
 
@@ -28,8 +35,11 @@ export function RequestView({
   cost: string | null;
 }) {
   const [active, setActive] = useState<FactKey | null>(null);
-  const messageRef = useRef<HTMLDivElement>(null);
+  const messageRef = useRef<HTMLElement>(null);
   const ready = run.status === "ready" ? run : null;
+
+  const marked = (text: string) =>
+    ready ? <Marked text={text} facts={ready.ticket.facts} active={active} onHover={setActive} /> : text;
 
   const showInMessage = (key: FactKey) => {
     setActive(key);
@@ -48,7 +58,7 @@ export function RequestView({
       </p>
 
       <div className="grid items-start gap-6 wide:grid-cols-[minmax(0,1fr)_25rem]">
-        <section aria-label="Message reçu" className={`${SHEET} p-5 sm:p-8`}>
+        <section ref={messageRef} aria-label="Message reçu" className={`${SHEET} p-5 sm:p-8`}>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-b border-line pb-5 text-sm">
             <dt className="text-soft">De</dt>
             <dd className="min-w-0 break-words">
@@ -57,30 +67,10 @@ export function RequestView({
             <dt className="text-soft">Reçu</dt>
             <dd>{received}</dd>
             <dt className="text-soft">Objet</dt>
-            <dd className="font-semibold">{example.subject}</dd>
+            <dd className="font-semibold">{marked(example.subject)}</dd>
           </dl>
-          <div
-            ref={messageRef}
-            className="mt-6 max-w-[62ch] whitespace-pre-line text-lg leading-relaxed"
-          >
-            {ready
-              ? highlight(example.body, ready.ticket.facts).map((segment, index) =>
-                  segment.facts.length > 0 ? (
-                    <mark
-                      key={index}
-                      className="mark"
-                      data-facts={segment.facts.join(" ")}
-                      data-active={active !== null && segment.facts.includes(active)}
-                      onMouseEnter={() => setActive(segment.facts[0])}
-                      onMouseLeave={() => setActive(null)}
-                    >
-                      {segment.text}
-                    </mark>
-                  ) : (
-                    segment.text
-                  ),
-                )
-              : example.body}
+          <div className="mt-6 max-w-[62ch] whitespace-pre-line text-lg leading-relaxed">
+            {marked(example.body)}
           </div>
         </section>
 
@@ -106,6 +96,36 @@ export function RequestView({
         {ready && <ReplyDesk key={example.id} example={example} run={ready} />}
       </div>
     </article>
+  );
+}
+
+/** Un texte du client, surligné là où la fiche le cite. */
+function Marked({
+  text,
+  facts,
+  active,
+  onHover,
+}: {
+  text: string;
+  facts: Ticket["facts"];
+  active: FactKey | null;
+  onHover: (key: FactKey | null) => void;
+}) {
+  return highlight(text, facts).map((segment, index) =>
+    segment.facts.length > 0 ? (
+      <mark
+        key={index}
+        className="mark"
+        data-facts={segment.facts.join(" ")}
+        data-active={active !== null && segment.facts.includes(active)}
+        onMouseEnter={() => onHover(segment.facts[0])}
+        onMouseLeave={() => onHover(null)}
+      >
+        {segment.text}
+      </mark>
+    ) : (
+      segment.text
+    ),
   );
 }
 
@@ -163,7 +183,7 @@ function TicketCard({
                         onClick={() => onShow(key)}
                         onMouseEnter={() => onHover(key)}
                         onMouseLeave={() => onHover(null)}
-                        className={`-mx-1 cursor-pointer rounded-sm px-1 text-left ${
+                        className={`-mx-1 block w-fit cursor-pointer rounded-sm px-1 text-left ${
                           active === key ? "bg-mark-on" : "hover:bg-mark"
                         }`}
                       >
@@ -225,8 +245,8 @@ function ReplyDesk({ example, run }: { example: Example; run: ReadyRun }) {
 
   // Les mêmes garde-fous que sur le serveur, rejoués à chaque frappe.
   const alerts = useMemo(
-    () => reviewReply(reply, ticket.kind, { message: example.body, toolResults: run.toolResults }),
-    [reply, ticket.kind, example.body, run.toolResults],
+    () => reviewReply(reply, ticket.kind, evidenceFrom(example, run.toolResults)),
+    [reply, ticket.kind, example, run.toolResults],
   );
   const removed = run.alerts.filter((alert) => alert.code === "quote_not_found");
   const blocked = alerts.some((alert) => alert.blocking);

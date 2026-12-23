@@ -19,6 +19,13 @@ describe("les citations", () => {
     expect(message.slice(start, end)).toBe("l’ENTRETIEN   de\nla chaudière");
   });
 
+  it("retrouve un passage quand l’appareil du client écrit autrement les accents et les tirets", () => {
+    const message = "Merci. Hélène, pour un sèche\u2011serviettes".normalize("NFD");
+    const [start, end] = locateQuote("Hélène", message)!;
+    expect(message.slice(start, end).normalize("NFC")).toBe("Hélène");
+    expect(locateQuote("sèche-serviettes", message)).not.toBeNull();
+  });
+
   it("ne se contente pas d’un passage approchant", () => {
     expect(locateQuote("06 39 98 41 28", MESSAGE.body)).toBeNull();
     expect(locateQuote("", MESSAGE.body)).toBeNull();
@@ -36,6 +43,37 @@ describe("les citations", () => {
     expect(review.missing).toEqual(["phone", "address"]);
     expect(review.alerts).toMatchObject([{ code: "quote_not_found", blocking: false }]);
   });
+
+  it("efface un numéro ou une adresse inventés, même couverts par une vraie citation", () => {
+    const { facts } = reviewTicket(
+      ticket({
+        facts: {
+          ...ticket({}).facts,
+          phone: { value: "06 12 34 56 78", quote: "Bruno Marchetti" },
+          address: { value: "10 rue de Rivoli, 75001 Paris", quote: "la chaudière" },
+        },
+      }),
+      evidence(),
+      null,
+    ).ticket;
+    expect(facts).toMatchObject({ phone: null, address: null, name: { value: "Bruno Marchetti" } });
+  });
+
+  it("garde un numéro et une adresse seulement remis en forme", () => {
+    const { facts } = reviewTicket(
+      ticket({
+        facts: {
+          ...ticket({}).facts,
+          phone: { value: "06 39 98 22 08", quote: "+33 (0)6.39.98.22.08" },
+          address: { value: "4 rue du Lac, 94400 Vitry", quote: "4, rue du Lac" },
+        },
+      }),
+      evidence("Au 4, rue du Lac à Vitry (94 400). Bruno Marchetti, la chaudière affiche E133, +33 (0)6.39.98.22.08"),
+      null,
+    ).ticket;
+    expect(facts.phone).not.toBeNull();
+    expect(facts.address).not.toBeNull();
+  });
 });
 
 describe("la réponse", () => {
@@ -43,12 +81,25 @@ describe("la réponse", () => {
     "Comptez 4 500 €.",
     "Environ 1200 euros TTC.",
     "Le prix est de 89,90 €",
+    "Comptez 4500 EUR.",
+    "Comptez 4500 HT.",
+    "Environ 4,5 k€.",
+    "Comptez € 4500.",
+    "Entre 4 000 et 5 000 €.",
+    "Comptez cinq mille euros.",
+    "Une centaine d’euros suffira.",
+    "Nous vous accordons une remise de 10 %.",
   ])("bloque un montant inventé : %s", (body) => {
     expect(codes(body)).toEqual(["invented_amount"]);
   });
 
-  it("laisse répéter un montant écrit par le client", () => {
-    expect(codes("Vous évoquez un budget de 4 500 €.", "J’ai un budget de 4500 euros")).toEqual([]);
+  it.each([
+    ["Vous évoquez un budget de 4 500 €.", "J’ai un budget de 4500 euros"],
+    ["Vous évoquez un budget de 4 500,00 €.", "J’ai un budget de 4.500 €"],
+    ["Votre facture de 89,90 € est jointe.", "Ma facture de 89.90 €"],
+    ["Budget évoqué : 500 €\n2 points restent à préciser.", "J’ai 500 €"],
+  ])("laisse répéter un montant écrit par le client : %s", (body, message) => {
+    expect(codes(body, message)).toEqual([]);
   });
 
   it.each([
@@ -56,24 +107,69 @@ describe("la réponse", () => {
     ["Nous passerons le 12/01 à 14h30.", 2],
     ["Un technicien vient demain.", 1],
     ["Rendez-vous aujourd’hui à 9 h.", 2],
+    ["Nous passerons mardi à 15 heures.", 2],
+    ["Nous passerons le 20 janv. entre 8 et 10 h.", 3],
+    ["Nous passerons le 20 fevrier.", 1],
+    ["Nous passerons le 20.01.2027.", 1],
+    ["Nous passerons les 14 et 15 janvier.", 1],
+    ["Nous passerons le 20 à midi.", 2],
+    ["Appelez-nous le 18 janvier.", 1],
+    ["Nous passerons cet après-midi.", 1],
+    ["Nous passerons la semaine prochaine.", 1],
+    ["Vous aurez le devis sous 8 jours.", 1],
+    ["Un technicien arrive dans deux heures.", 1],
   ])("bloque une date ou une heure inventée : %s", (body, count) => {
     expect(codes(body)).toEqual(Array(count).fill("invented_date"));
   });
 
-  it("reconnaît une même date écrite autrement", () => {
-    expect(codes("Entendu pour le 12/01 à 14 h.", "Libre le 12 janvier à 14h00")).toEqual([]);
+  it.each([
+    ["Entendu pour le 12/01 à 14 h.", "Libre le 12 janvier à 14h00"],
+    ["Entendu pour le mardi 12 janvier.", "Libre le 12/01/2027"],
+    ["Entendu pour le 12, à 14:00.", "Libre le 12 janv. à 14 heures"],
+  ])("reconnaît une même date écrite autrement : %s", (body, message) => {
+    expect(codes(body, message)).toEqual([]);
   });
 
-  it("ne prend pas un code postal, une surface ou un code panne pour une date", () => {
-    expect(codes("Maison de 140 m² au 94400, code E133, ballon de 200 L.")).toEqual([]);
+  it.each([
+    ["Nous pouvons passer jeudi 14, vendredi 15 ou lundi 18 janvier, entre 9h et 10h.", 0],
+    ["Le 14 à 9 h vous convient-il ? Ou plutôt vendredi ?", 0],
+    ["Nous pouvons passer jeudi 21 janvier.", 1],
+    ["Nous pouvons passer mercredi.", 1],
+    ["Nous pouvons passer le 16.", 1],
+  ])("s’en tient aux créneaux du planning : %s", (body, count) => {
+    const { result } = runTool("list_slots", { reason: "visit" }, {
+      senderEmail: MESSAGE.from,
+      receivedAt: MESSAGE.receivedAt,
+    });
+    expect(codes(body, undefined, [result])).toEqual(Array(count).fill("invented_date"));
+  });
+
+  it.each([
+    "Maison de 140 m² au 94400, code E133, ballon de 200 L.",
+    "Urgence Sécurité Gaz répond 24h/24 et 7j/7 au 0 800 47 33 33.",
+    "Le numéro répond 24 heures sur 24, 7 jours sur 7.",
+    "Étape 1 : coupez le gaz. Étape 2 : sortez.",
+    "Sortez, puis appelez le 18 ou le 112.",
+    "Nous avons rénové 3 maisons, et votre contrat comprend 2 maintenances.",
+    "Le devis est en euros, pour une chaudière posée en 2019.",
+  ])("laisse passer une phrase sans rendez-vous ni prix : %s", (body) => {
+    expect(codes(body)).toEqual([]);
   });
 
   it("bloque un numéro inconnu, accepte celui du client, de l’entreprise et des urgences gaz", () => {
     expect(codes("Appelez le 01 23 45 67 89.")).toEqual(["invented_phone"]);
+    expect(codes("Nous vous rappelons au 06 39 98 41 2.")).toEqual(["invented_phone"]);
     expect(
       codes("Nous vous rappelons au 06 39 98 41 27. Standard : 01 99 00 45 10. Gaz : 0 800 47 33 33."),
     ).toEqual([]);
   });
+
+  it.each(["+33 6 39 98 22 08", "+33 (0)6 39 98 22 08", "0033 6 39 98 22 08", "06.39.98.22.08"])(
+    "reconnaît le numéro du client écrit %s",
+    (written) => {
+      expect(codes("Nous vous rappelons au 06 39 98 22 08.", `Mon numéro : ${written}`)).toEqual([]);
+    },
+  );
 
   it("refuse de répondre à un message indésirable, exige une réponse aux autres", () => {
     const reply = { subject: "Re", body: "Merci" };
@@ -85,6 +181,8 @@ describe("la réponse", () => {
 
 describe("les outils", () => {
   const context = { senderEmail: "B.Marchetti@example.com ", receivedAt: MESSAGE.receivedAt };
+  const slots = (reason: string, receivedAt: string): string[] =>
+    JSON.parse(runTool("list_slots", { reason }, { ...context, receivedAt }).result).slots;
 
   it("retrouve le client par son adresse d’expédition", () => {
     expect(runTool("lookup_customer", {}, context).customer).toBe(CUSTOMERS[0]);
@@ -95,12 +193,30 @@ describe("les outils", () => {
     expect(runTool("check_area", { postal_code: "49000" }, context).result).toContain("false");
   });
 
-  it("ne propose jamais un week-end", () => {
-    const friday = { ...context, receivedAt: "2027-01-15T17:00:00+01:00" };
+  it.each([
+    ["un vendredi soir", "2027-01-15T17:00:00+01:00"],
+    ["un samedi juste après minuit, encore vendredi pour un serveur à l’heure universelle", "2027-01-16T00:30:00+01:00"],
+    ["un dimanche d’été à 1 h", "2027-07-11T01:00:00+02:00"],
+  ])("ne propose jamais un week-end : %s", (_when, receivedAt) => {
     for (const reason of ["repair", "visit", "maintenance"]) {
-      const { slots } = JSON.parse(runTool("list_slots", { reason }, friday).result);
-      expect(slots.length).toBeGreaterThan(0);
-      expect(slots.join()).not.toMatch(/samedi|dimanche/);
+      expect(slots(reason, receivedAt).length).toBeGreaterThan(0);
+      expect(slots(reason, receivedAt).join()).not.toMatch(/samedi|dimanche/);
     }
+  });
+
+  it("ne propose pas un créneau déjà commencé", () => {
+    const today = (receivedAt: string) =>
+      slots("repair", receivedAt).filter((slot) => slot.startsWith("lundi 11 janvier"));
+    expect(today("2027-01-11T07:12:00+01:00")).toHaveLength(2);
+    expect(today("2027-01-11T10:30:00+01:00")).toEqual(["lundi 11 janvier, de 16 h à 18 h"]);
+    expect(today("2027-01-11T19:00:00+01:00")).toEqual([]);
+    expect(slots("repair", "2027-01-11T19:00:00+01:00")[0]).toBe("mardi 12 janvier, de 10 h à 12 h");
+  });
+
+  it("propose tous les créneaux du lundi à un message reçu le week-end", () => {
+    expect(slots("repair", "2027-01-16T17:00:00+01:00").slice(0, 2)).toEqual([
+      "lundi 18 janvier, de 10 h à 12 h",
+      "lundi 18 janvier, de 16 h à 18 h",
+    ]);
   });
 });

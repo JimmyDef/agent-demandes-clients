@@ -7,6 +7,8 @@
  * après l'agent, puis dans le navigateur à chaque correction du brouillon.
  */
 import { COMPANY, GAS_EMERGENCY_PHONE, type Customer } from "./company";
+import { findAmounts, findDates, findPhones, flatten, type Mention } from "./mentions";
+import type { IncomingMessage } from "./messages";
 import { FACT_LABELS, missingFacts, type FactKey, type Ticket } from "./ticket";
 
 export type Alert = {
@@ -25,71 +27,65 @@ export type Alert = {
 /** Tout ce que la réponse a le droit de répéter : le message, et ce que les outils ont rendu. */
 export type Evidence = { message: string; toolResults: string[] };
 
+/** Un client met souvent l'essentiel dans l'objet : il compte autant que le reste. */
+export const evidenceFrom = (
+  { subject, body }: Pick<IncomingMessage, "subject" | "body">,
+  toolResults: string[],
+): Evidence => ({ message: `${subject}\n${body}`, toolResults });
+
 /* ---------- Citations ---------- */
-
-const isSpace = (char: string) => /[\s\u00a0\u202f]/.test(char);
-
-/** Minuscules, espaces regroupés, apostrophes unifiées, avec la position d'origine de chaque caractère. */
-function flatten(text: string): { flat: string; origin: number[] } {
-  let flat = "";
-  const origin: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (isSpace(char)) {
-      if (flat.endsWith(" ") || flat === "") continue;
-      flat += " ";
-    } else {
-      flat += /[’‘ʼ]/.test(char) ? "'" : char.toLowerCase().charAt(0);
-    }
-    origin.push(i);
-  }
-  return { flat, origin };
-}
 
 /** Où se trouve la citation dans le message : `[début, fin]`, ou null si elle n'y est pas. */
 export function locateQuote(quote: string, message: string): [number, number] | null {
   const needle = flatten(quote).flat.trim();
   if (needle.length < 2) return null;
-  const { flat, origin } = flatten(message);
+  const { flat, span } = flatten(message);
   const start = flat.indexOf(needle);
-  if (start === -1) return null;
-  return [origin[start], origin[start + needle.length - 1] + 1];
+  return start === -1 ? null : span(start, needle.length);
+}
+
+/** « 94320 » est dans « 94 320 », mais « 2 » n'est pas dans « 12 ». */
+const hasNumber = (number: string, message: string) =>
+  new RegExp(`(?<!\\d)${[...number].join("\\s?")}(?!\\d)`).test(message);
+
+/**
+ * Un chiffre faux envoie le technicien à la mauvaise porte. Pour un téléphone et une adresse,
+ * une vraie citation ne suffit donc pas : chaque nombre doit être dans le message.
+ */
+function hasInventedDigits(key: FactKey, value: string, message: string): boolean {
+  if (key === "phone") return invented(findPhones, value, message).length > 0;
+  if (key === "address") return !(value.match(/\d+/g) ?? []).every((number) => hasNumber(number, message));
+  return false;
 }
 
 /* ---------- Montants, dates, téléphones ---------- */
 
-const MONTHS = [
-  "janvier", "février", "mars", "avril", "mai", "juin",
-  "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+type Finder = (text: string) => Mention[];
+
+/** Les passages du texte que rien ne justifie dans les sources. */
+function invented(find: Finder, text: string, sources: string): string[] {
+  const known = new Set(find(sources).map(({ key }) => key));
+  const unknown = find(text).filter(({ key, implied }) => !implied && !known.has(key));
+  return [...new Set(unknown.map(({ written }) => written))];
+}
+
+const CHECKS: { code: Alert["code"]; find: Finder; message: (written: string) => string }[] = [
+  {
+    code: "invented_amount",
+    find: findAmounts,
+    message: (written) => `« ${written} » : aucun prix ne part sans le commercial.`,
+  },
+  {
+    code: "invented_date",
+    find: findDates,
+    message: (written) => `« ${written} » ne vient ni du planning, ni du message.`,
+  },
+  {
+    code: "invented_phone",
+    find: findPhones,
+    message: (written) => `Le numéro ${written} n’est ni à nous, ni au client.`,
+  },
 ];
-
-const unspace = (text: string) => text.replace(/[\s\u00a0\u202f.]/g, "");
-
-function findAmounts(text: string): string[] {
-  return [...text.matchAll(/\d[\d\s\u00a0\u202f.,]*(?:€|euros?\b)/gi)].map((m) =>
-    unspace(m[0]).toLowerCase().replace(/euros?$/, "€"),
-  );
-}
-
-function findDates(text: string): Map<string, string> {
-  const found = new Map<string, string>();
-  const month = new RegExp(`(\\d{1,2})(?:er)?\\s+(${MONTHS.join("|")})`, "gi");
-  for (const m of text.matchAll(month))
-    found.set(`${+m[1]}/${MONTHS.indexOf(m[2].toLowerCase()) + 1}`, m[0]);
-  for (const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\b(?!\/?\d)/g))
-    found.set(`${+m[1]}/${+m[2]}`, m[0]);
-  for (const m of text.matchAll(/\b(\d{1,2})\s?(?:h|:)\s?(\d{2})?(?!\w)/gi))
-    found.set(`${+m[1]}h${m[2] && m[2] !== "00" ? m[2] : ""}`, m[0].trim());
-  for (const m of text.matchAll(/après-demain|\bdemain\b|ce soir|aujourd['’]hui/gi))
-    found.set(m[0].toLowerCase().replace("’", "'"), m[0]);
-  return found;
-}
-
-function findPhones(text: string): string[] {
-  return [...text.matchAll(/(?:\+33\s?|\b0)\s?\d(?:[\s\u00a0\u202f.-]?\d){7,9}\b/g)].map((m) =>
-    unspace(m[0]).replace(/-/g, "").replace(/^\+33/, "0"),
-  );
-}
 
 /* ---------- Verdict ---------- */
 
@@ -115,41 +111,10 @@ export function reviewReply(
   }
 
   const text = `${reply.subject}\n${reply.body}`;
-  const sources = [evidence.message, ...evidence.toolResults].join("\n");
-  const alerts: Alert[] = [];
-
-  const knownAmounts = new Set(findAmounts(sources));
-  for (const amount of new Set(findAmounts(text)))
-    if (!knownAmounts.has(amount))
-      alerts.push({
-        code: "invented_amount",
-        blocking: true,
-        message: `« ${amount.replace("€", " €")} » : aucun prix ne part sans le commercial.`,
-      });
-
-  const knownDates = findDates(sources);
-  for (const [key, written] of findDates(text))
-    if (!knownDates.has(key))
-      alerts.push({
-        code: "invented_date",
-        blocking: true,
-        message: `« ${written} » ne vient ni du planning, ni du message.`,
-      });
-
-  const knownPhones = new Set([
-    ...findPhones(sources),
-    unspace(COMPANY.phone),
-    unspace(GAS_EMERGENCY_PHONE),
-  ]);
-  for (const phone of new Set(findPhones(text)))
-    if (!knownPhones.has(phone))
-      alerts.push({
-        code: "invented_phone",
-        blocking: true,
-        message: `Le numéro ${phone} n’est ni à nous, ni au client.`,
-      });
-
-  return alerts;
+  const sources = [evidence.message, ...evidence.toolResults, COMPANY.phone, GAS_EMERGENCY_PHONE].join(" ; ");
+  return CHECKS.flatMap(({ code, find, message }) =>
+    invented(find, text, sources).map((written) => ({ code, blocking: true, message: message(written) })),
+  );
 }
 
 export type Review = { ticket: Ticket; missing: FactKey[]; alerts: Alert[] };
@@ -165,7 +130,11 @@ export function reviewTicket(
 
   for (const key of Object.keys(facts) as FactKey[]) {
     const fact = facts[key];
-    if (fact && !locateQuote(fact.quote, evidence.message)) {
+    if (!fact) continue;
+    if (
+      !locateQuote(fact.quote, evidence.message) ||
+      hasInventedDigits(key, fact.value, evidence.message)
+    ) {
       facts[key] = null;
       alerts.push({
         code: "quote_not_found",
