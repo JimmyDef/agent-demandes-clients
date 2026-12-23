@@ -19,6 +19,9 @@ export const DEFAULT_MODEL = "claude-opus-5-6";
 /** Trois outils au plus sont utiles ; au-delà de six tours, l'agent tourne en rond. */
 const MAX_TURNS = 6;
 
+/** Une fiche et sa réponse tiennent dans 1 500 jetons. Bien au-delà, un message cherche à faire écrire l'IA. */
+const MAX_TOKENS = 4_000;
+
 export type Step = { tool: string; label: string; isError: boolean };
 
 export type Usage = {
@@ -78,7 +81,7 @@ export async function handleMessage(
     try {
       response = await send({
         model,
-        max_tokens: 16_000,
+        max_tokens: MAX_TOKENS,
         system: SYSTEM_PROMPT,
         tools: TOOL_DEFINITIONS,
         messages,

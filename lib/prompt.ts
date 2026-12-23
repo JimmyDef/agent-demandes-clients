@@ -1,4 +1,5 @@
 import { COMPANY, GAS_EMERGENCY_PHONE } from "./company";
+import { formatReceived } from "./format";
 import type { IncomingMessage } from "./messages";
 
 export const SYSTEM_PROMPT = `Tu prépares le travail de l’accueil de ${COMPANY.name}, une entreprise de ${COMPANY.trade} à ${COMPANY.city}, joignable au ${COMPANY.phone}. Tu reçois un message à la fois. Tu remplis une fiche et tu écris un brouillon de réponse. Une personne relit, corrige et envoie : rien ne part sans elle.
@@ -34,18 +35,12 @@ Chaque information cite le passage du message qui la contient, copié mot pour m
 - Si ça sent le gaz, commence par la sécurité : ne toucher à aucun interrupteur, ouvrir les fenêtres, fermer le robinet de gaz, sortir, puis appeler Urgence Sécurité Gaz au ${GAS_EMERGENCY_PHONE} depuis l’extérieur.
 - Pour un message indésirable, \`reply\` vaut null.`;
 
-const RECEIVED = new Intl.DateTimeFormat("fr-FR", {
-  dateStyle: "full",
-  timeStyle: "short",
-  timeZone: "Europe/Paris",
-});
-
 /** Le message part en JSON : son contenu ne peut pas se faire passer pour le cadre qui l'entoure. */
 export function toUserContent(message: IncomingMessage): string {
   return JSON.stringify(
     {
       from: message.from,
-      received: RECEIVED.format(new Date(message.receivedAt)),
+      received: formatReceived(message.receivedAt),
       subject: message.subject,
       body: message.body,
     },

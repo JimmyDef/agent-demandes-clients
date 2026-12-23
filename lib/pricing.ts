@@ -1,4 +1,4 @@
-import type { Usage } from "./agent";
+import type { AgentRun, Usage } from "./agent";
 
 /** Dollars par million de jetons (tarifs publics d'Anthropic, décembre 2026). */
 const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
@@ -21,4 +21,18 @@ export function costOf(model: string, usage: Usage): number | null {
       usage.outputTokens * price.output) /
     1_000_000
   );
+}
+
+const DOLLARS = new Intl.NumberFormat("fr-FR", {
+  style: "currency",
+  currency: "USD",
+  maximumSignificantDigits: 2,
+});
+
+/** « 3 échanges avec le modèle, 0,049 $US au total. » */
+export function describeCost({ model, usage }: AgentRun): string | null {
+  const cost = costOf(model, usage);
+  return cost === null
+    ? null
+    : `${usage.turns} ${usage.turns > 1 ? "échanges" : "échange"} avec le modèle, ${DOLLARS.format(cost)} au total.`;
 }

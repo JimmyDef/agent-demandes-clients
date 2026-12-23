@@ -3,13 +3,15 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createSend, handleMessage, type AgentRun } from "@/lib/agent";
 import { toApproval } from "@/lib/approval";
 import { EXAMPLES, IncomingMessageSchema, type IncomingMessage } from "@/lib/messages";
+import { takeFromQuota } from "@/lib/quota";
 import { RECORDINGS } from "@/lib/recordings";
 
 /**
- * La porte d'entrée de l'agent, appelée par n8n.
+ * La porte d'entrée de l'agent, pour n8n et pour la page d'essai.
  *
- * - `AGENT_TOKEN` absent : la route est fermée. C'est le cas de la démo publique.
+ * - `AGENT_TOKEN` absent : la route est fermée. Présent, c'est le jeton de n8n ou le code d'accès de l'essai.
  * - `AGENT_REPLAY=1` : rejoue les enregistrements, pour essayer le flux sans clé d'API.
+ * - `AGENT_DAILY_LIMIT` : combien de messages le modèle traite par jour, vingt par défaut.
  */
 export async function POST(request: Request) {
   const token = process.env.AGENT_TOKEN;
@@ -28,11 +30,27 @@ export async function POST(request: Request) {
       { status: 400 },
     );
 
-  const run = process.env.AGENT_REPLAY
-    ? replay(parsed.data)
-    : await handleMessage(parsed.data, { send: createSend(), model: process.env.AGENT_MODEL });
-  if (!run)
-    return Response.json({ error: "Aucun enregistrement pour ce message." }, { status: 404 });
+  let run: AgentRun | null;
+  if (process.env.AGENT_REPLAY) {
+    run = replay(parsed.data);
+    if (!run)
+      return Response.json({ error: "Aucun enregistrement pour ce message." }, { status: 404 });
+  } else {
+    if (!(await takeFromQuota()))
+      return Response.json(
+        { error: "La limite de messages du jour est atteinte. Réessayez demain." },
+        { status: 429 },
+      );
+    try {
+      run = await handleMessage(parsed.data, { send: createSend(), model: process.env.AGENT_MODEL });
+    } catch (error) {
+      console.error(error);
+      return Response.json(
+        { error: "L’agent ne peut pas répondre : clé refusée ou crédit épuisé." },
+        { status: 502 },
+      );
+    }
+  }
 
   return Response.json({ run, approval: toApproval(parsed.data, run) });
 }

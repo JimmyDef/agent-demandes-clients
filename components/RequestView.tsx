@@ -16,12 +16,9 @@ import {
   type Ticket,
 } from "@/lib/ticket";
 
-type ReadyRun = Extract<AgentRun, { status: "ready" }>;
+import { FIELD, PRIMARY, SECONDARY, SHEET } from "./styles";
 
-const SHEET = "rounded-sm bg-sheet shadow-[0_1px_2px_rgba(20,40,42,0.12)]";
-const PRIMARY =
-  "rounded-sm bg-petrol px-5 py-3 font-semibold text-white hover:bg-petrol-deep disabled:cursor-not-allowed disabled:bg-soft/40";
-const SECONDARY = "px-1 py-3 font-semibold text-petrol underline-offset-4 hover:underline";
+type ReadyRun = Extract<AgentRun, { status: "ready" }>;
 
 export function RequestView({
   example,
@@ -262,7 +259,7 @@ function ReplyDesk({ example, run }: { example: Example; run: ReadyRun }) {
         <p className="mt-1 text-soft">
           {outcome === "sent" &&
             `En vrai, elle partirait maintenant et la fiche irait à : ${ASSIGNEE_LABELS[ticket.assignee].toLowerCase()}. `}
-          Dans la démo, rien ne sort de votre navigateur.
+          Dans la démo, aucun e-mail ne part.
         </p>
         <button type="button" onClick={() => setHandled(example.id, null)} className={SECONDARY}>
           Annuler
@@ -308,7 +305,7 @@ function ReplyDesk({ example, run }: { example: Example; run: ReadyRun }) {
         id="reply-subject"
         value={reply.subject}
         onChange={(event) => setReply({ ...reply, subject: event.target.value })}
-        className="mt-1 w-full rounded-sm border border-line px-3 py-2 text-base font-semibold"
+        className={`${FIELD} font-semibold`}
       />
       <label className="mt-4 block text-sm text-soft" htmlFor="reply-body">
         Message
@@ -319,7 +316,7 @@ function ReplyDesk({ example, run }: { example: Example; run: ReadyRun }) {
         onChange={(event) => setReply({ ...reply, body: event.target.value })}
         aria-describedby="reply-alerts"
         rows={Math.min(18, reply.body.split("\n").length + 5)}
-        className="mt-1 w-full resize-y rounded-sm border border-line px-3 py-2 text-base leading-relaxed"
+        className={`${FIELD} resize-y leading-relaxed`}
       />
 
       <div id="reply-alerts" aria-live="polite">

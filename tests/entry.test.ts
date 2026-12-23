@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/demandes/route";
-import { handleMessage } from "@/lib/agent";
+import { createSend, handleMessage, type Send } from "@/lib/agent";
 import { toApproval } from "@/lib/approval";
 import { EXAMPLES } from "@/lib/messages";
 
 import { answers, MESSAGE, scriptedModel, stops, ticket, TICKET } from "./helpers";
 
-afterEach(() => vi.unstubAllEnvs());
+vi.mock("@/lib/agent", async (original) => ({
+  ...(await original<typeof import("@/lib/agent")>()),
+  createSend: vi.fn(),
+}));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe("la porte d’entrée", () => {
   const quote = EXAMPLES.find(({ id }) => id === "salle-de-bain")!;
@@ -54,6 +62,46 @@ describe("la porte d’entrée", () => {
 
   it("dit quand un message n’a pas d’enregistrement à rejouer", async () => {
     expect((await post("Bearer secret", MESSAGE)).status).toBe(404);
+  });
+
+  describe("en direct, avec le vrai modèle", () => {
+    const onDay = (day: string) => vi.setSystemTime(`${day}T10:00:00+01:00`);
+    const model = vi.fn<Send>(async () => answers(TICKET));
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.stubEnv("AGENT_REPLAY", "");
+      vi.stubEnv("AGENT_DAILY_LIMIT", "2");
+      model.mockClear();
+      vi.mocked(createSend).mockReturnValue(model);
+    });
+
+    it("s’arrête au nombre de messages du jour, sans appeler le modèle, et reprend le lendemain", async () => {
+      onDay("2027-02-01");
+      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
+      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
+      expect((await post("Bearer secret", MESSAGE)).status).toBe(429);
+      expect(model).toHaveBeenCalledTimes(2);
+
+      onDay("2027-02-02");
+      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
+    });
+
+    it("ne compte ni un mauvais code, ni un message illisible", async () => {
+      onDay("2027-02-03");
+      for (let i = 0; i < 3; i++) await post("Bearer faux", MESSAGE);
+      for (let i = 0; i < 3; i++) await post("Bearer secret", { ...MESSAGE, body: "" });
+      expect((await post("Bearer secret", MESSAGE)).status).toBe(200);
+    });
+
+    it("explique une clé refusée ou un crédit épuisé, au lieu de planter", async () => {
+      onDay("2027-02-04");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      model.mockRejectedValueOnce(new Error("credit balance is too low"));
+      const response = await post("Bearer secret", MESSAGE);
+      expect(response.status).toBe(502);
+      expect((await response.json()).error).toMatch(/crédit/);
+    });
   });
 });
 

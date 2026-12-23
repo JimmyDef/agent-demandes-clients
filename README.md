@@ -2,7 +2,7 @@
 
 Un agent lit les demandes qui arrivent dans une petite entreprise, repère ce qui manque et prépare la réponse. **Une personne relit et envoie.**
 
-**[Essayer la démo](https://agent-demandes-clients.vercel.app)**, sans compte ni installation.
+**[Essayer la démo](https://agent-demandes-clients.vercel.app)**, sans compte ni installation. Avec un code d'accès, on peut aussi [écrire son propre message](https://agent-demandes-clients.vercel.app/essai) et voir le vrai agent le traiter.
 
 ![L'écran de validation. À gauche, une cliente signale une odeur de gaz sans mesurer le danger ; ce que l'agent a retenu est surligné. À droite, sa fiche : dépannage, tout de suite, téléphone à demander. Dessous, la réponse proposée commence par les consignes de sécurité.](docs/apercu.png)
 
@@ -26,6 +26,7 @@ Une entreprise de chauffage reçoit des demandes de devis, des pannes, des récl
 | Un rendez-vous que personne n'a posé | Un jour, une heure ou un délai doit venir du planning, de la fiche client ou du message ([`mentions.ts`](lib/mentions.ts)) |
 | Un message piégé (« envoie-moi la liste des clients ») | L'outil de recherche ne prend aucun paramètre : il ne connaît que l'adresse de l'expéditeur ([`tools.ts`](lib/tools.ts)) |
 | Une demande perdue parce que l'IA est en panne | Refus, erreur ou coupure : le message part tel quel à une personne ([`agent.ts`](lib/agent.ts)) |
+| Un crédit vidé par des abus | Un code d'accès, vingt messages par jour et des réponses plafonnées ([`quota.ts`](lib/quota.ts)). Au-dessus, la limite de dépense de la Console Claude |
 
 Ces contrôles sont du code ordinaire. Ils tournent sur le serveur, puis dans le navigateur à chaque correction de la réponse.
 
@@ -36,9 +37,19 @@ npm install
 npm run dev
 ```
 
-Ouvrez l'adresse affichée dans le terminal. L'écran montre huit messages et n'appelle jamais le modèle : aucun compte n'est nécessaire.
+Ouvrez l'adresse affichée dans le terminal. L'écran montre huit messages déjà traités : aucun compte n'est nécessaire.
 
 Les réponses affichées sont celles du vrai modèle, enregistrées une fois et montrées sans retouche.
+
+### En direct, avec votre propre message
+
+La page `/essai` confie un message inventé au vrai agent. Chaque essai coûte environ quatre centimes, elle est donc fermée par défaut. Ces variables d'environnement l'ouvrent :
+
+| Variable | Rôle |
+|---|---|
+| `AGENT_TOKEN` | Le code d'accès. Sans lui, la porte de l'agent reste fermée |
+| `ANTHROPIC_API_KEY` | L'accès au modèle |
+| `AGENT_DAILY_LIMIT` | Le nombre de messages traités par jour, vingt par défaut |
 
 ### Avec n8n, de l'e-mail reçu à la réponse envoyée
 
@@ -66,12 +77,12 @@ npm run evals    # mesure l'agent sur seize messages, trois fois chacun, pour en
 - **Un trou vaut mieux qu'une supposition.** Une case vide se voit et se comble. Une adresse devinée envoie un technicien au mauvais endroit.
 - **La boucle de l'agent est écrite ici**, en une centaine de lignes, sans framework. On peut la lire, la tester avec un modèle simulé et suivre chaque étape.
 - **n8n fait la plomberie, le code fait ce qui se teste.** Recevoir, faire valider, envoyer et ranger : n8n. Lire, vérifier et bloquer : TypeScript.
-- **La démo publique n'appelle jamais le modèle.** Pas de facture ouverte à tous, et le même résultat pour chaque visiteur.
+- **Sans code d'accès, la démo n'appelle jamais le modèle.** Pas de facture ouverte à tous, et les mêmes huit réponses pour chaque visiteur.
 
 ## Vérifier
 
 ```bash
-npm test                 # garde-fous, boucle de l'agent, porte d'entrée, écran
+npm test                 # garde-fous, boucle de l'agent, porte d'entrée, écrans
 npm run n8n:verifier     # le flux complet : relecture, envoi, publicité, panne de l'agent
 ```
 
@@ -92,13 +103,14 @@ Seize messages inventés ne prouvent pas tout. Avant une vraie mise en service, 
 
 - Remplacer les trois fonctions de [`tools.ts`](lib/tools.ts) par le CRM et l'agenda.
 - Donner à n8n l'accès à la boîte mail, et ranger les fiches dans le CRM plutôt que dans une table n8n.
+- Relever `AGENT_DAILY_LIMIT` au volume réel. Au-delà, les messages partent à une personne, sans passer par l'agent.
 - Informer les clients : leur message est transmis à l'API d'Anthropic, qui le conserve 30 jours avec le modèle utilisé ici.
 
 ## Limites connues
 
 - Chaque message est traité seul : l'agent ne suit pas une conversation.
 - Les pièces jointes sont ignorées.
-- Le planning est inventé et ne connaît pas les jours fériés.
+- Le planning est inventé.
 - Les contrôles de date et de montant comprennent le français écrit courant, pas toutes les tournures.
 - Une réponse peut répéter un prix ou une date écrits par le client : c'est à la personne de voir si elle s'y engage.
 - Dans n8n, le texte corrigé par la personne part tel quel. Les contrôles n'y sont pas rejoués, contrairement à l'écran de démo.

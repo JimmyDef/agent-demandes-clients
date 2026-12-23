@@ -30,6 +30,12 @@ export default function Home() {
         >
           Ouvrir le premier message
         </Link>
+        <Link
+          href="/essai"
+          className="mt-3 block w-fit py-3 font-semibold text-petrol underline-offset-4 hover:underline sm:mt-9 sm:ml-6 sm:inline-block"
+        >
+          Essayer avec votre message
+        </Link>
         <p className="mt-10 border-t border-line pt-5 text-sm text-soft">
           {RECORDINGS.source === "model"
             ? `Réponses enregistrées le ${DAY.format(new Date(RECORDINGS.recordedAt))} et montrées sans retouche.`
