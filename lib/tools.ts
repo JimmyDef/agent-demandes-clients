@@ -105,7 +105,7 @@ export const TOOLS: Record<string, AgentTool> = {
       postal_code: z.string().describe("Code postal français à cinq chiffres"),
     }),
     run: ({ postal_code }) => {
-      const city = SERVED_AREAS[postal_code.replace(/\s/g, "")];
+      const city = SERVED_AREAS.get(postal_code.replace(/\s/g, ""));
       return {
         result: JSON.stringify({ served: Boolean(city), city: city ?? null }),
         label: city
@@ -152,7 +152,7 @@ export function runTool(
   input: unknown,
   context: ToolContext,
 ): ToolOutcome & { isError: boolean } {
-  const tool = TOOLS[name];
+  const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : undefined;
   if (!tool)
     return { isError: true, result: `Outil inconnu : ${name}`, label: `Outil inconnu : ${name}` };
   const parsed = tool.input.safeParse(input);

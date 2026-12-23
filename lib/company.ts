@@ -15,15 +15,15 @@ export const COMPANY = {
 export const GAS_EMERGENCY_PHONE = "0 800 47 33 33";
 
 /** Communes desservies, par code postal. */
-export const SERVED_AREAS: Record<string, string> = {
-  "94200": "Ivry-sur-Seine",
-  "94310": "Orly",
-  "94320": "Thiais",
-  "94400": "Vitry-sur-Seine",
-  "94550": "Chevilly-Larue",
-  "94600": "Choisy-le-Roi",
-  "94800": "Villejuif",
-};
+export const SERVED_AREAS = new Map([
+  ["94200", "Ivry-sur-Seine"],
+  ["94310", "Orly"],
+  ["94320", "Thiais"],
+  ["94400", "Vitry-sur-Seine"],
+  ["94550", "Chevilly-Larue"],
+  ["94600", "Choisy-le-Roi"],
+  ["94800", "Villejuif"],
+]);
 
 export type Customer = {
   email: string;

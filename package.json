@@ -12,7 +12,7 @@
     "test": "vitest run",
     "record": "tsx scripts/record.ts",
     "evals": "tsx evals/run.ts",
-    "demo:code": "npx --yes vercel@latest env add AGENT_TOKEN --project agent-demandes-clients --scope jimmydefs-projects --environment production --sensitive --force && npx --yes vercel@latest redeploy https://agent-demandes-clients.vercel.app --scope jimmydefs-projects --environment production",
+    "demo:code": "npx --yes vercel@69.8.0 env add AGENT_TOKEN --project agent-demandes-clients --scope jimmydefs-projects --environment production --sensitive --force && npx --yes vercel@69.8.0 redeploy https://agent-demandes-clients.vercel.app --scope jimmydefs-projects --environment production",
     "n8n:agent": "tsx n8n/agent.ts",
     "n8n:start": "docker compose -f n8n/compose.yml up -d --wait",
     "n8n:essai": "tsx n8n/essai.ts",

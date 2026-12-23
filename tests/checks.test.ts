@@ -235,6 +235,7 @@ describe("les outils", () => {
   it("connaît les communes desservies", () => {
     expect(runTool("check_area", { postal_code: "94 320" }, context).result).toContain("Thiais");
     expect(runTool("check_area", { postal_code: "49000" }, context).result).toContain("false");
+    expect(runTool("check_area", { postal_code: "constructor" }, context).result).toContain("false");
   });
 
   it.each([

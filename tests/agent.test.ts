@@ -49,11 +49,12 @@ describe("la boucle de l’agent", () => {
     const model = scriptedModel(
       callsTool("list_slots", { reason: "hier" }),
       callsTool("supprimer_client"),
+      callsTool("constructor"),
       answers(TICKET),
     );
     const run = await handleMessage(MESSAGE, model);
     expect(run.status).toBe("ready");
-    expect(run.steps.map((step) => step.isError)).toEqual([true, true]);
+    expect(run.steps.map((step) => step.isError)).toEqual([true, true, true]);
   });
 
   it("n’exécute aucun outil quand la réponse a été coupée", async () => {
